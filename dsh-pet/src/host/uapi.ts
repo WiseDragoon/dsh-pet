@@ -7,6 +7,7 @@
  * @module dsh-pet/src/host/uapi
  */
 import { fetchJson } from './fetch-json.ts';
+import { getPetLang, type PetLang } from '../shared/lang.ts';
 import type { WeatherSnapshot } from './weather.ts';
 
 /** 端点：不带 city 时上游按客户端 IP 自动定位（实测比 ip-api 准，教育网 IP 能落到南昌）。 */
@@ -88,11 +89,11 @@ export interface UapiEnvironment {
   readonly weather: WeatherSnapshot;
 }
 
-/** 最近一次成功结果（只有「自动定位」这一种键，进程内单条）。 */
-let cached: { readonly value: UapiEnvironment; readonly at: number } | null = null;
+/** 最近一次成功结果与它的语言（只有「自动定位」这一种键，进程内单条）；语言不同按未命中处理。 */
+let cached: { readonly value: UapiEnvironment; readonly at: number; readonly lang: PetLang } | null = null;
 
-/** 进行中的请求；并发调用共享它，避免同时打两次上游。 */
-let inFlight: Promise<UapiEnvironment | null> | null = null;
+/** 进行中的请求与它的语言；同语言的并发调用共享它，避免同时打两次上游。 */
+let inFlight: { readonly lang: PetLang; readonly pending: Promise<UapiEnvironment | null> } | null = null;
 
 /** 清空缓存与进行中的请求。 @internal 仅测试使用。 */
 export function resetUapiCache(): void {
@@ -117,30 +118,37 @@ export interface UapiDeps {
 /**
  * 查一次自动定位的城市与天气。
  *
+ * 城市名与天气描述按发请求那一刻的语言要（上游 `lang` 参数）；切换语言后缓存与进行中的请求都不复用。
+ *
  * @param deps - 注入的 fetch、等待、时钟与 force。
  * @returns 城市与快照；上游不可用或字段不全时为 null（调用方回落）。
  */
 export async function fetchUapiWeather(deps: UapiDeps = {}): Promise<UapiEnvironment | null> {
   const now = deps.now ?? Date.now;
-  if (deps.force !== true && cached !== null && now() - cached.at < CACHE_TTL_MS) return cached.value;
-  if (inFlight !== null) return inFlight;
-  const pending = requestUapi(deps)
+  const lang = getPetLang();
+  const hit = cached;
+  if (deps.force !== true && hit !== null && hit.lang === lang && now() - hit.at < CACHE_TTL_MS) return hit.value;
+  if (inFlight !== null && inFlight.lang === lang) return inFlight.pending;
+  const pending: Promise<UapiEnvironment | null> = requestUapi(deps, lang)
     .then((value) => {
-      if (value !== null) cached = { value, at: now() };
+      if (value !== null) cached = { value, at: now(), lang };
       return value;
     })
     .finally(() => {
-      inFlight = null;
+      // 只清自己那一份：换语言后发出的新请求可能已经顶替了它
+      if (inFlight?.pending === pending) inFlight = null;
     });
-  inFlight = pending;
+  inFlight = { lang, pending };
   return pending;
 }
 
 /** 真正打一次上游；任何异常都折成 null。 */
-async function requestUapi(deps: UapiDeps): Promise<UapiEnvironment | null> {
+async function requestUapi(deps: UapiDeps, lang: PetLang): Promise<UapiEnvironment | null> {
   // 带 city 就按城市查，不带则由上游按客户端 IP 自动定位；上游认得「扬州」这种不带「市」的写法
   const city = (deps.city ?? '').trim();
-  const url = city === '' ? UAPI_URL : UAPI_URL + '&city=' + encodeURIComponent(city);
+  // 中文是上游缺省语言，不带参数；英文要显式 lang=en（城市名与天气描述随之变成英文）
+  const base = lang === 'en' ? UAPI_URL + '&lang=en' : UAPI_URL;
+  const url = city === '' ? base : base + '&city=' + encodeURIComponent(city);
   let body: Record<string, unknown> | undefined;
   try {
     body = recordOf(await fetchJson(url, { label: 'uapis.cn', fetchImpl: deps.fetchImpl, sleep: deps.sleep }));
@@ -202,14 +210,14 @@ function wmoOf(icon: number | undefined): number {
 /**
  * 更新时间 → `HH:mm`。
  *
- * 上游两种写法：国内是「7 分钟前发布」，国外是「2026-11-13 15:00」；前者按当前时刻倒推，
- * 认不出时用当前时刻——气泡脚注只用来表示「这是什么时候的数据」，不让它空着。
+ * 上游两种写法：国内是「7 分钟前发布」（lang=en 时可能是 `7 minutes ago`），国外是「2026-11-13 15:00」；
+ * 前者按当前时刻倒推，认不出时用当前时刻——气泡脚注只用来表示「这是什么时候的数据」，不让它空着。
  */
 function observedAtOf(raw: unknown, nowMs: number): string {
   const text = typeof raw === 'string' ? raw : '';
   const absolute = /(\d{1,2}):(\d{2})/.exec(text);
   if (absolute !== null) return pad2(Number(absolute[1])) + ':' + absolute[2];
-  const relative = /(\d+)\s*分钟前/.exec(text);
+  const relative = /(\d+)\s*(?:分钟前|minutes?\s+ago|mins?\s+ago)/i.exec(text);
   const at = relative === null ? nowMs : nowMs - Number(relative[1]) * 60 * 1000;
   const date = new Date(at);
   return pad2(date.getHours()) + ':' + pad2(date.getMinutes());

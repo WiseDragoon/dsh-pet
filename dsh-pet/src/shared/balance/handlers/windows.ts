@@ -6,19 +6,10 @@
  * @module dsh-pet/src/shared/balance/handlers/windows
  */
 
+import { balanceText } from '../../locales/index.ts';
 import { quotaTone } from '../tone.ts';
 import type { BalanceBubbleRow, BalanceView, WindowKey, WindowUsage } from '../types.ts';
 import type { ShapeHandler } from './shape.ts';
-
-/**
- * 周与月的窗口展示名，供气泡与联想框文案使用。
- *
- * 滚动窗的时长是服务商自己的业务事实（如 5 小时），不走这张表，见 DEFAULT_ROLLING_LABEL。
- */
-export const WINDOW_LABELS = {
-  weekly: '周',
-  monthly: '月',
-} as const;
 
 /**
  * 滚动窗展示名的兜底，服务商应随数据带 rollingLabel，缺省时才用它。
@@ -27,10 +18,12 @@ export const WINDOW_LABELS = {
  */
 export const DEFAULT_ROLLING_LABEL = '5h';
 
-/** 取窗口展示名：滚动窗用服务商自报值，周与月走固定表 */
+/**
+ * 取窗口展示名：滚动窗用服务商自报值（如 5h，是服务商的业务事实），周与月按当前语言取字典。
+ */
 function windowLabel(v: BalanceView, w: WindowKey): string {
   if (w === 'rolling') return v.rollingLabel ?? DEFAULT_ROLLING_LABEL;
-  return WINDOW_LABELS[w];
+  return balanceText(`window.${w}`);
 }
 
 /** 各窗口的满额度，全部来自数据 */
@@ -83,20 +76,36 @@ export function urgentWindow(v: BalanceView): WindowUsage | undefined {
   return best;
 }
 
+/** 重置时间的三种状态：未知、已经过点、还有一段倒计时（span 已按当前语言写好）。 */
+type ResetState = { kind: 'unknown' } | { kind: 'done' } | { kind: 'in'; span: string };
+
 /**
- * 把重置时间转成一句相对文案，保留一位小数。
+ * 把重置时间换算成状态，倒计时保留一位小数：四天及以上按天、不足四天按小时。
+ */
+function resetStateOf(iso?: string): ResetState {
+  if (!iso) return { kind: 'unknown' };
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return { kind: 'unknown' };
+  const delta = t - Date.now();
+  if (delta <= 0) return { kind: 'done' };
+  const hoursF = delta / 3_600_000;
+  if (hoursF >= 96)
+    return { kind: 'in', span: balanceText('reset.days', { n: (Math.round((hoursF / 24) * 10) / 10).toFixed(1) }) };
+  return {
+    kind: 'in',
+    span: balanceText('reset.hours', { n: Math.max(0.1, Math.round(hoursF * 10) / 10).toFixed(1) }),
+  };
+}
+
+/**
+ * 把重置时间转成一句相对文案（按当前语言），保留一位小数。
  *
  * 四天及以上报「N.x 天」，不足四天报「N.x 小时」；已过重置点报「已重置」，时间未知返回空串。
  */
 export function resetInText(iso?: string): string {
-  if (!iso) return '';
-  const t = new Date(iso).getTime();
-  if (!Number.isFinite(t)) return '';
-  const delta = t - Date.now();
-  if (delta <= 0) return '已重置';
-  const hoursF = delta / 3_600_000;
-  if (hoursF >= 96) return (Math.round((hoursF / 24) * 10) / 10).toFixed(1) + ' 天';
-  return Math.max(0.1, Math.round(hoursF * 10) / 10).toFixed(1) + ' 小时';
+  const state = resetStateOf(iso);
+  if (state.kind === 'unknown') return '';
+  return state.kind === 'done' ? balanceText('reset.done') : state.span;
 }
 
 /** 三窗口取最大值，只有月窗口时就是它本身 */
@@ -104,20 +113,20 @@ function windowsPercent(v: BalanceView): number | undefined {
   return Math.max(v.rolling ?? 0, v.weekly ?? 0, v.monthly ?? 0);
 }
 
-/** 把 resetInText 的三种返回翻成一句提示：空串 = 时间未知，'已重置' = 已经过点，其余 = 倒计时。 */
-function resetPhrase(reset: string): string {
-  if (reset === '') return '重置时间未知';
-  return reset === '已重置' ? reset : reset + '重置';
+/** 重置状态 → 一句提示：时间未知 / 已经过点 / 倒计时后重置。 */
+function resetPhrase(iso?: string): string {
+  const state = resetStateOf(iso);
+  if (state.kind === 'unknown') return balanceText('reset.unknown');
+  return state.kind === 'done' ? balanceText('reset.done') : balanceText('reset.in', { span: state.span });
 }
 
 /** 两行：最紧迫窗口的已用百分比与重置倒计时 */
 function windowsRows(v: BalanceView): BalanceBubbleRow[] {
   const w = urgentWindow(v);
-  if (!w) return [{ role: 'label', text: '额度数据不可用' }];
-  const reset = resetInText(w.resetsAt);
+  if (!w) return [{ role: 'label', text: balanceText('quota.unavailable') }];
   return [
-    { role: 'label', text: w.label + '额度已用 ' + Math.round(w.percent) + '%' },
-    { role: 'sub', text: resetPhrase(reset) },
+    { role: 'label', text: balanceText('quota.used', { window: w.label, percent: Math.round(w.percent) }) },
+    { role: 'sub', text: resetPhrase(w.resetsAt) },
   ];
 }
 
@@ -137,9 +146,8 @@ function windowsDetail(v: BalanceView): BalanceBubbleRow[] {
     const percent = v[w];
     if (percent === undefined) continue;
     // 与收起态同一套重置文案，两端原样渲染。
-    const reset = resetInText(resets[w]);
     const usedText = Math.round(percent) + '%';
-    const resetText = resetPhrase(reset);
+    const resetText = resetPhrase(resets[w]);
     rows.push({
       role: 'quota',
       text: windowLabel(v, w) + ' ' + usedText + ' ' + resetText,
@@ -171,9 +179,9 @@ function windowsUsage(v: BalanceView): BalanceBubbleRow[] | undefined {
   const u = v.usage;
   if (!u) return undefined;
   const total = compactCount(u.totalTokens);
-  const input = compactCount(u.inputTokens) + ' 入';
-  const output = compactCount(u.outputTokens) + ' 出';
-  const period = '本期 ' + u.requests + ' 次';
+  const input = balanceText('usage.input', { count: compactCount(u.inputTokens) });
+  const output = balanceText('usage.output', { count: compactCount(u.outputTokens) });
+  const period = balanceText('usage.period', { count: u.requests });
   const spend = '$' + u.spentUsd.toFixed(2);
   // 比例条用真实占比：输入通常占绝对多数，条看起来几乎单色是事实，不做最小宽度放大。
   const sum = u.inputTokens + u.outputTokens;

@@ -4,9 +4,11 @@
  * 桌面模式是宠物本体，不重复实现通知（宠物不等于通知，「两端一致」只约束宠物行为）。
  * 文案规则：标题优先会话名（超 30 字截断），取不到回落事件名（完成回落应用名）；
  * 正文去 Markdown、压成一行、最多 80 字；完成只留第一句，审批/提问以「需要批准：」「待回答：」开头。
- * 纯函数无副作用：帧形状不匹配或不认识的类型一律返回 null，不弹也不报错。
+ * 纯函数无副作用：帧形状不匹配或不认识的类型一律返回 null，不弹也不报错；文案按当前语言现取。
  * @module dsh-pet/src/shared/notify
  */
+import { notifyText } from './locales/index.ts';
+
 /** 通知图标文件名（不含扩展名）；浏览器半侧拼完整 URL：/dsh-pet-7340/pic/<name>.png。 */
 export const NOTIFY_ICONS = {
   done: 'notify-done',
@@ -243,7 +245,12 @@ function bodyOfReply(text: string): string {
   const plain = plainText(text);
   const body = plain.replace(FILLER_OPENING, '') || plain;
   const first = firstSentence(body);
-  return clip(Array.from(first).length < MIN_BODY ? body : first) || '回合已完成';
+  return clip(Array.from(first).length < MIN_BODY ? body : first) || notifyText('done.fallback');
+}
+
+/** 审批正文里的工具段：有原因时接在工具名后面，没有就只报工具名。 */
+function approvalToolText(tool: string, reason: string): string {
+  return reason ? notifyText('approval.toolReason', { tool, reason }) : notifyText('approval.tool', { tool });
 }
 
 /** 通知帧：宿主半侧转发过来的一条 DSH 事件。 */
@@ -292,15 +299,15 @@ export function frameToToast(
       if (kind === 'error') {
         const message = collapse(ev.data?.reason?.error?.message ?? '');
         return {
-          title: titleOf(sessionTitle, '生成失败'),
-          body: message ? clip(`生成失败：${message}`) : '生成失败',
+          title: titleOf(sessionTitle, notifyText('error.title')),
+          body: message ? clip(notifyText('error.body', { message })) : notifyText('error.title'),
           icon: NOTIFY_ICONS.error,
         };
       }
       if (kind === 'max-tokens')
         return {
-          title: titleOf(sessionTitle, '输出被截断'),
-          body: '已达到输出 token 上限',
+          title: titleOf(sessionTitle, notifyText('truncated.title')),
+          body: notifyText('truncated.body'),
           icon: NOTIFY_ICONS.truncated,
         };
       // aborted（用户/父代理取消）、interrupted（崩溃恢复）等：不弹
@@ -309,10 +316,10 @@ export function frameToToast(
     case 'approval/requested': {
       const toolName = collapse(frame.toolName);
       const reason = collapse(frame.reason);
-      const detail = toolName ? `工具「${toolName}」${reason ? `：${reason}` : ''}` : reason;
+      const detail = toolName ? approvalToolText(toolName, reason) : reason;
       return {
-        title: titleOf(sessionTitle, '正在申请权限'),
-        body: detail ? clip(`需要批准：${detail}`) : '需要你批准',
+        title: titleOf(sessionTitle, notifyText('approval.title')),
+        body: detail ? clip(notifyText('approval.body', { detail })) : notifyText('approval.fallback'),
         icon: NOTIFY_ICONS.approval,
       };
     }
@@ -321,14 +328,14 @@ export function frameToToast(
         (Array.isArray(frame.questions) && (frame.questions as Array<{ question?: string }>)[0]?.question) || '';
       const plain = plainText(question);
       return {
-        title: titleOf(sessionTitle, '模型在等你回答'),
-        body: plain ? clip(`待回答：${plain}`) : '需要你回答',
+        title: titleOf(sessionTitle, notifyText('question.title')),
+        body: plain ? clip(notifyText('question.body', { question: plain })) : notifyText('question.fallback'),
         icon: NOTIFY_ICONS.question,
       };
     }
     case 'host/agent-error': {
       return {
-        title: '生成失败',
+        title: notifyText('error.title'),
         body: clip(typeof frame.message === 'string' ? frame.message : ''),
         icon: NOTIFY_ICONS.error,
       };

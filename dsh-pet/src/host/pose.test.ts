@@ -11,6 +11,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import { PoseStore, normalizePoseInput } from './pose.ts';
 
 describe('normalizePoseInput —— 上报原值收窄', () => {
@@ -77,5 +78,21 @@ describe('PoseStore —— 快照覆盖', () => {
     assert.equal(store.count(), 2);
     assert.equal(store.get('a')?.facing, 'left');
     assert.equal(store.get('b')?.facing, 'right');
+  });
+});
+
+describe('normalizePoseInput —— 失败说明的语言', () => {
+  test('中文逐字不变，英文按当前语言', () => {
+    const zh = normalizePoseInput({ x: 0.5, y: 0.5, facing: 'up' });
+    assert.equal(zh.ok === false && zh.message, 'facing 必须是 left / right');
+    setPetLang('en');
+    try {
+      const body = normalizePoseInput(null);
+      assert.equal(body.ok === false && body.message, 'The request body must be an object: { x, y, facing }');
+      const y = normalizePoseInput({ x: 0.5, y: Number.NaN, facing: 'left' });
+      assert.equal(y.ok === false && y.message, 'y must be a finite number (normalized vertical coordinate)');
+    } finally {
+      resetPetLang();
+    }
   });
 });

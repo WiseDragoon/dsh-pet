@@ -59,6 +59,12 @@ const BRIDGE = params.get('bridge') === '1';
 // 菜单首项去向（主进程按宿主形态注入）：desktop 唤起桌面应用，standalone 打开本机 AI 设置页，web 打开站点。
 const OPEN_TARGET_RAW = params.get('openTarget');
 const OPEN_TARGET = OPEN_TARGET_RAW === 'desktop' || OPEN_TARGET_RAW === 'standalone' ? OPEN_TARGET_RAW : 'web';
+// 界面语言首值：主进程透传宿主注入的 DSH_PET_LANG，首拉 /state 之前的报错红条与菜单就按宿主语言出字；
+// 之后以 /state 的 sections.locale 为准（轮询分发时同步）。块作用域：不往脚本共享的全局里添名字。
+{
+  const lang = params.get('lang');
+  if (lang === 'zh' || lang === 'en') S.setPetLang(lang);
+}
 // 视口 = 全部显示器工作区的外接矩形，只是坐标系原点与比例换算基准；边界判定一律走 AREAS 的并集
 // （不规则布局下外接矩形含大片不属于任何屏的空洞）。主进程下发的是物理像素，VIEW 是 ÷scale 后的 CSS 系。
 const VIEW_SCREEN = {

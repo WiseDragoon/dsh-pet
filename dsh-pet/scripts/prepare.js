@@ -59,6 +59,8 @@ const keep = [
   // 点击音效：宿主半侧的 /sound 路由只读包内这一份，漏掉则点击静音；同 memes，必须加在本数组。
   'assets/sound',
   'assets/config.jsonc',
+  // 内置默认配置的英文孪生：宠物语言为英文时宿主读它；漏发则英文用户静默拿到中文默认台词。
+  'assets/config.en.jsonc',
   // 插件图标：package.json 顶层 icon 指向这张图；缺图时读取方 dsh-app-boot 的 iconOf 会抛错、退回默认插画。
   'assets/logo.png',
   // 角色参考图：/character 的包内兜底只读 `<素材根>-character.<ext>`，漏发则第三方拿不到官方参考图。
@@ -66,6 +68,8 @@ const keep = [
   'assets/main-character.png',
   'scripts/ensure-electron.mjs',
   'cordis.patch.yml',
+  // 插件管理页的中英标题与说明（locale/zh.json、locale/en.json）：漏发则只剩 package.json 的中文 description。
+  'locale',
 ];
 writeFileSync(PKG, JSON.stringify({ ...pkg, files: keep }, null, 2) + '\n', 'utf8');
 console.log(`[prepare] ✓ package.json files=[${keep.join(', ')}]`);

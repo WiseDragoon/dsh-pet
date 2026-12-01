@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
+import { resetPetLang, setPetLang } from '../../shared/lang.ts';
 import { listCatalog, registerVoiceProvider, resetVoiceProviders, resolveVoice } from './registry.ts';
 import type { VoiceInfo, VoiceProvider } from './types.ts';
 
@@ -116,4 +117,15 @@ test('非法定义一律抛 TypeError，且不留下半条登记', () => {
     assert.throws(() => registerVoiceProvider(bad as never), TypeError);
   }
   assert.deepEqual(listCatalog(), { providers: [] }, '失败的定义不该留下任何一条');
+});
+
+test('重复注册的错误说明：中文逐字不变，英文按当前语言', () => {
+  registerVoiceProvider(provider('dup'));
+  assert.throws(() => registerVoiceProvider(provider('dup')), { message: 'provider id 已被注册: dup' });
+  setPetLang('en');
+  try {
+    assert.throws(() => registerVoiceProvider(provider('dup')), { message: 'provider id is already registered: dup' });
+  } finally {
+    resetPetLang();
+  }
 });

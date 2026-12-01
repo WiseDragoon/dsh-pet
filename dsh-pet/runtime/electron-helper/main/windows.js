@@ -28,6 +28,7 @@ const POINTER_POLL_MS = 60;
  * @param deps.shouldReassertTopmost - 看门狗的纯判定。
  * @param deps.topmostLevel - 平台对应的置顶层级。
  * @param deps.taskbarWatchdogEnabled - 任务栏看门狗总开关（main.js 按 DSH_PET_TASKBAR_WATCHDOG 传入）。
+ * @param deps.lang - 可选：当前界面语言的取值函数（'zh' | 'en'），建窗时现读并透传给渲染端；缺省按中文。
  */
 function createWindows({
   BrowserWindow,
@@ -41,6 +42,7 @@ function createWindows({
   shouldReassertTopmost,
   topmostLevel,
   taskbarWatchdogEnabled,
+  lang,
 }) {
   /** 窗口表：petId -> BrowserWindow */
   const windows = new Map();
@@ -289,6 +291,8 @@ function createWindows({
       configUrl: process.env.DSH_PET_CONFIG_URL || 'http://127.0.0.1:3080/dsh-pet-7340/config',
       bridge: isBridge ? '1' : '0',
       openTarget,
+      // 界面语言首值：建窗时现读，运行期换过语言后重建的窗口也拿到新值（之后渲染端以 /state 为准）
+      lang: typeof lang === 'function' && lang() === 'en' ? 'en' : 'zh',
       scale: String(scale),
       petIndex: String(pet.index),
       workAreaW: String(geo.hull.width),

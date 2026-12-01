@@ -5,6 +5,7 @@
  * 只登记与查找：不识别、不排队、不设超时（那些归 hear.ts）。
  * @module dsh-pet/src/host/voice/speech-registry
  */
+import { providerText } from '../locales/index.ts';
 import { validateSpeechProvider, type SpeechCatalog, type SpeechProvider } from './speech-types.ts';
 
 /** 已注册的实现：provider id → 定义；Map 的插入顺序就是对外顺序。 */
@@ -19,7 +20,7 @@ const providers = new Map<string, SpeechProvider>();
  */
 export function registerSpeechProvider(def: SpeechProvider): () => void {
   validateSpeechProvider(def);
-  if (providers.has(def.id)) throw new TypeError(`识别 provider id 已被注册: ${def.id}`);
+  if (providers.has(def.id)) throw new TypeError(providerText('speech.duplicate', { id: def.id }));
   providers.set(def.id, def);
   return () => {
     if (providers.get(def.id) === def) providers.delete(def.id);

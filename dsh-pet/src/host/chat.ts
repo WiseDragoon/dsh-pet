@@ -18,6 +18,7 @@ import { supportsReasoningOff } from './llm-reasoning.ts';
 import { defaultLog } from './log-file.ts';
 import { extractChatImage, memeCatalog, type MemeEntry } from './memes.ts';
 import { modelCandidates, modelLabel, type ModelRef } from './model-selection.ts';
+import { speechText } from './prompts/locales/index.ts';
 import { historyStampOf } from './time-context.ts';
 
 /** 生成失败原因（与 shared/whisper.ts 的 WhisperState 失败分支同构）。 */
@@ -45,7 +46,7 @@ export const CHAT_TIMEOUT_MS = 60_000;
 const HISTORY_STAMP_GAP_MS = 30 * 60 * 1000;
 
 /**
- * user 历史消息的正文：距现在超过阈值时，前面加 `[10月31日 22:53]`。
+ * user 历史消息的正文：距现在超过阈值时，前面加当前语言的时间前缀（`[10月31日 22:53]` / `[Oct 31 22:53]`）。
  *
  * 只给 user 打：同一轮 user / assistant 共享同一个 ts，标一条就够；标在 assistant 上时，
  * 模型会把这行当成自己的说话格式照抄（实际出现过回复以 `[11:54]` 开头）。
@@ -70,6 +71,7 @@ function userHistoryTextOf(message: ChatMemoryMessage, nowMs: number): string {
  * 演过什么动作，用户说“换一个”时它连换的是什么都不知道，只会重复挑同一张或答非所问。
  * 只回填 assistant：user 的附件引用依旧不带（旧图不重发给模型）。
  * 名称可能为空串（手改过记忆文件）——空值不回填，纯文本历史逐字不变。
+ * 标记是机器键，不随语言变：两种语言的指令都要求模型照写这两种写法。
  *
  * @param message - 历史消息。
  * @returns 需要回填时返回 `\n[动作:…]\n[图:…]`，否则空串。
@@ -82,14 +84,10 @@ function historyMarkersOf(message: ChatMemoryMessage): string {
   return lines.length === 0 ? '' : '\n' + lines.join('\n');
 }
 
-/** 配图指令：附在 user 正文之后（紧邻回答位置，模型更容易遵守）。
+/** 配图指令（当前语言）：附在 user 正文之后（紧邻回答位置，模型更容易遵守）。
  *  交给模型选而不是随机抽：对话有真实上下文（用户输入 + 历史），按语境挑才贴合。 */
 function imageInstruction(pool: MemeEntry[]): string {
-  return (
-    '\n\n[配图] 回复结尾可选附一张表情包给用户看，从下列清单里挑最贴合当前语境的：\n' +
-    memeCatalog(pool) +
-    '\n挑中就在回复最后另起一行写 [图:名称]（名称原样照抄）；没有合适的就完全不要写这个标记。'
-  );
+  return speechText('chat.memeInstruction', { catalog: memeCatalog(pool) });
 }
 
 /** 动作指令与动作标记的解析都在 ./chat-action：它们只服务对话这条路径，与 /anim 的决策层分开。 */
@@ -129,11 +127,11 @@ export async function generateChat(input: ChatGenerateInput): Promise<ChatGenera
   // 候选链：配置的模型优先 → 当前对话的模型兜底（chatModel 留空时链上只有后者）
   const candidates = modelCandidates(ctx, preferred);
   if (candidates.length === 0) {
-    return { ok: false, reason: 'provider-missing', message: '当前对话未配置模型' };
+    return { ok: false, reason: 'provider-missing', message: speechText('error.noModel') };
   }
   const llm = (ctx as { llm?: { stream(o: unknown): AsyncIterable<unknown> } }).llm;
   if (!llm || typeof llm.stream !== 'function') {
-    return { ok: false, reason: 'generate-error', message: 'LLM 服务不可用' };
+    return { ok: false, reason: 'generate-error', message: speechText('error.llmUnavailable') };
   }
   // 依次尝试：配置的模型失败（凭据被删 / 模型下架 / 该服务商没配 key）时回落到当前对话的模型
   // 重试一次——那才是用户当前真正在用的模型，报错更有意义。

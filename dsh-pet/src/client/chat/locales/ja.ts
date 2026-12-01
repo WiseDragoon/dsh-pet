@@ -8,6 +8,7 @@ export const ja: Record<Key, string> = {
   tabGuide: 'すべてのデスクトップペットと会話します。タブをクリックして切り替えます',
   loading: '読み込み中…',
   emptyNoPet: '会話できるペットがいません',
+  petNameFallback: 'ペット',
   emptyNoChat: 'まだ会話がありません',
   older: '以前の会話を読み込む',
   olderEnd: '最初まで表示しました',

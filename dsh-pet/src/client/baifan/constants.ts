@@ -1,8 +1,8 @@
 /**
- * 「吃白饭」的常量：节奏参数、台词池与覆盖层样式。
+ * 「吃白饭」的常量：节奏参数与覆盖层样式。
  *
- * 台词与节奏是玩法的一部分，不开放给配置；用哪 5 段动画由 animations.baifan 决定，
- * 地址在 ./assets 里按「素材根 + 动画名」拼，与本插件其他动画同一条路。
+ * 节奏是玩法的一部分，不开放给配置；菜单名与台词随宠物语言变，在 ../locales 里。
+ * 用哪 5 段动画由 animations.baifan 决定，地址在 ./assets 里按「素材根 + 动画名」拼，与本插件其他动画同一条路。
  * @module dsh-pet/src/client/baifan/constants
  */
 
@@ -11,9 +11,6 @@ export const ROUTE = '/dsh-pet-7340';
 
 /** 菜单 owner：与原扩展同名，装过老扩展的用户升级后不会多出一份重复项。 */
 export const OWNER = 'dsh-pet-baifan';
-
-/** 菜单项文案；宿主按文案回传点击，属于协议的一部分。 */
-export const LABEL = '吃白饭';
 
 /** 玩法 id：对应配置里的 animations.<id>。 */
 export const ACTIVITY = 'baifan';
@@ -61,17 +58,6 @@ export const CFG = {
   mouthRatio: 0.63,
   mouthDx: -0.03,
   refWidth: 498,
-} as const;
-
-/** 台词池：只在合适的节拍上说一句，其余时间闭嘴，否则气泡会糊在演出上。 */
-export const LINES = {
-  start: ['开饭了——', '白饭时间到！', '饿了饿了饿了'],
-  down: ['等我下去……', '下面有饭香', '让一让，我下去了'],
-  expect: ['饭呢？饭呢？', '快点快点', '……还没好吗'],
-  drop: ['掉下来了！', '接住！', '来了来了'],
-  bowl: ['碗饭最香', '这个碗我要了', '再来一碗'],
-  ball: ['饭团饭团', '一口一个', '捏得刚好'],
-  full: ['嗝——还能吃！', '这点不够塞牙缝', '再来十份'],
 } as const;
 
 /** 样式表去重标记（与 dsh-pet 的 data-plugin-css 约定一致）。 */

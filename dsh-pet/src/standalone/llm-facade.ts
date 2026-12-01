@@ -5,6 +5,7 @@
  * 必须始终成立：未接入模型时每个调用都抛错或给空清单，绝不假装成功。
  * @module dsh-pet/src/standalone/llm-facade
  */
+import { t } from './locales/index.ts';
 
 /** ctx.llm 替身的契约，形状必须与 DSH 一致。 */
 export interface StandaloneModelService {
@@ -63,7 +64,7 @@ export function createOfflineLlm(): LlmFacade {
       [Symbol.asyncIterator](): AsyncIterator<never> {
         return {
           next: async (): Promise<IteratorResult<never>> => {
-            throw new Error('dsh-pet standalone: 独立模式未接入模型（碎碎念/对话不可用）');
+            throw new Error(t('llm.offline'));
           },
         };
       },

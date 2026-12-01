@@ -1,5 +1,7 @@
 # 功能详解（余额 / 碎碎念与对话 / 语音 / 工作状态 / 待办 / 睡觉）
 
+**中文** | [English](FEATURES.en.md)
+
 > 返回 [README](README.md)
 
 README 的「插件功能」只列能力清单，这里把这六项展开说。

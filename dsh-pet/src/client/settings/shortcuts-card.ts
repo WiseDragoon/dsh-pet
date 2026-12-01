@@ -1,19 +1,19 @@
 /**
  * 快捷键卡：把键分成两组——宠物自己的悬停键，与 DSH 分发的全局快捷键。
  *
- * 悬停键是插件自己的监听，直接读各模块常量；全局快捷键的键位可以被用户改绑，
- * 必须问 DSH 要当前值——否则改完绑，这张卡还在念默认组合。
+ * 悬停键是插件自己的监听，键帽每次渲染现取各模块的文案（随宠物语言：中文「L 键」、英文「L」）；
+ * 全局快捷键的键位可以被用户改绑，必须问 DSH 要当前值——否则改完绑，这张卡还在念默认组合。
  * 分组不是排版偏好：两组键由不同代码派发、生效条件也不同（悬停 vs 页面任意位置），
  * 混在一张表里读者分不清按了没反应是哪种原因。
  * 与页尾其它参考卡一样默认收起；纯展示，开合态只活在组件里。
  * @module dsh-pet/src/client/settings/shortcuts-card
  */
 import type { FunctionComponent } from 'react';
-import { HEAR_HOTKEY_HINT } from '../../shared/chat/hear-hold.ts';
-import { CAPTURE_HOTKEY_HINT, CHAT_HOTKEY_HINT } from '../../shared/chat/hotkey.ts';
-import { DISPLAY_HOTKEY_HINTS } from '../../shared/display-hotkey.ts';
-import { SLEEP_HOTKEY_HINT } from '../../shared/sleep-hotkey.ts';
-import { TODO_HOTKEY_HINT } from '../../shared/todo/hotkey.ts';
+import { hearHotkeyHint } from '../../shared/chat/hear-hold.ts';
+import { captureHotkeyHint, chatHotkeyHint } from '../../shared/chat/hotkey.ts';
+import { displayHotkeyHints } from '../../shared/display-hotkey.ts';
+import { sleepHotkeyHint } from '../../shared/sleep-hotkey.ts';
+import { todoHotkeyHint } from '../../shared/todo/hotkey.ts';
 import { keycapOf, subscribeShortcutKeycaps, type ShortcutHost } from '../app-shortcut.ts';
 import { petChatShortcutKeycap } from '../chat/shortcut.ts';
 import { petShortcutKeycap } from '../pet/card/shortcut.ts';
@@ -86,13 +86,13 @@ export function makeShortcutsCard(rt: SettingsRuntime, ctx: ShortcutHost): Funct
           key: 'petRows',
           className: 'dsh-pet-cfg__grid2',
           children: [
-            row('shortcutRowChat', CHAT_HOTKEY_HINT),
-            row('shortcutRowHold', HEAR_HOTKEY_HINT),
-            row('shortcutRowCapture', CAPTURE_HOTKEY_HINT),
+            row('shortcutRowChat', chatHotkeyHint()),
+            row('shortcutRowHold', hearHotkeyHint()),
+            row('shortcutRowCapture', captureHotkeyHint()),
             row('shortcutRowPaste', PASTE_KEYCAP),
-            row('shortcutRowTodo', TODO_HOTKEY_HINT),
-            row('shortcutRowSleep', SLEEP_HOTKEY_HINT),
-            row('shortcutRowDisplay', DISPLAY_HOTKEY_HINTS.join(' · ')),
+            row('shortcutRowTodo', todoHotkeyHint()),
+            row('shortcutRowSleep', sleepHotkeyHint()),
+            row('shortcutRowDisplay', displayHotkeyHints().join(' · ')),
           ],
         }),
         h('p', { key: 'globalTitle', className: 'dsh-pet-cfg__cardTitle', children: t('shortcutGroupGlobal') }),

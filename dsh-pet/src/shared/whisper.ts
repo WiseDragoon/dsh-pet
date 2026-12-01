@@ -1,10 +1,12 @@
-import { ROUTE_PATH } from './constants.ts';
 /**
  * 碎碎念的展示视图：文本 → 气泡行数据，以及配图节点与样式。
  * 不负责取数、生成与失败判定——宿主半侧生成后写进 /state 的 pets.<id>.say，两端只从轮询状态读。
  * 不依赖 React；只有配图节点构造用到 DOM。
  * @module dsh-pet/src/shared/whisper
  */
+import { memeLabel } from './asset-labels.ts';
+import { ROUTE_PATH } from './constants.ts';
+import { bubbleText } from './locales/index.ts';
 
 /** 已解析的碎碎念结果：成功（一句话 + 可选配图）或失败（显式原因，不伪造文本）。
  *  保留这个形状是因为气泡行渲染按它分支，宿主侧失败时也用它表达原因。 */
@@ -15,14 +17,16 @@ export type WhisperState =
 /** 碎碎念气泡行数据：一句话（role: 'label' 单行，复用余额气泡的通用行渲染）。 */
 export type WhisperBubbleRow = { role: 'label'; text: string };
 
-/** 碎碎念文本 → 气泡行（两端共用同一份行数据）。 */
+/** 碎碎念文本 → 气泡行（两端共用同一份行数据）；失败说明按当前语言现取。 */
 export function whisperBubbleView(state: WhisperState): WhisperBubbleRow[] {
   if (state.ok) return [{ role: 'label', text: state.text }];
-  const msg =
-    state.reason === 'provider-missing'
-      ? '当前对话未配置模型，碎碎念不可用'
-      : '碎碎念生成失败' + (state.message ? '：' + state.message : '');
-  return [{ role: 'label', text: msg }];
+  return [{ role: 'label', text: whisperFailureText(state) }];
+}
+
+/** 失败原因 → 一句说明：没配模型单独说，生成失败带上宿主给的原因（有的话）。 */
+function whisperFailureText(state: Extract<WhisperState, { ok: false }>): string {
+  if (state.reason === 'provider-missing') return bubbleText('whisper.noProvider');
+  return state.message ? bubbleText('whisper.failedWith', { message: state.message }) : bubbleText('whisper.failed');
 }
 
 /** 表情包图片 URL，与视频同一套拼法：`<base>/pic/memes/<素材根>/<名称>.png`（素材根与名称都需编码）。
@@ -88,7 +92,8 @@ export function createMemeImage(name?: string, base = ROUTE_PATH, assetRoot = ''
   const img = document.createElement('img');
   img.className = MEME_IMG_CLASS;
   img.src = memeImageUrl(key, base, assetRoot);
-  img.alt = key;
+  // 替代文本给人读：按当前语言取显示名，地址仍按图名拼
+  img.alt = memeLabel(key);
   return img;
 }
 

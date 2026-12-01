@@ -10,6 +10,7 @@ import { flattenConfigPets, isWebVisible } from '../../shared/config.ts';
 import { decideBalanceNotice } from '../../shared/balance/index.ts';
 import { ROUTE_PATH } from '../../shared/constants.ts';
 import { readFocusSession } from '../../shared/focus-session.ts';
+import { onPetLangChange } from '../../shared/lang.ts';
 import { readMenuItems } from '../../shared/menu.ts';
 import {
   fetchState,
@@ -54,6 +55,7 @@ import { setMenuItems } from '../menu-service.ts';
 import { setStateSnapshot } from '../state-service.ts';
 import { jumpToSession, notifyFromFrame } from '../notify.ts';
 import { speakWorkStatus } from '../voice-notify.ts';
+import { applyLocaleLeaf } from '../lang-sync.ts';
 import { STATE_FALLBACK_MS, STATE_WAIT_MS } from './timings.ts';
 
 /**
@@ -110,6 +112,10 @@ export function createPetMulti(
     const [workStatus, setWorkStatus] = useState<WorkStatusSnapshot | null>(null);
     const [workStatusTick, setWorkStatusTick] = useState(0);
     // 说话：容器把 pets.<id>.say 按宠物分发给对应 PetCard。
+
+    // 宠物语言一变就整体重绘一次：气泡与卡片的文案都在渲染时现取，重绘即换成新语言。
+    const [, setLangTick] = useState(0);
+    useEffect(() => onPetLangChange(() => setLangTick((tick) => tick + 1)), []);
 
     // 字体族写到 documentElement：对话窗与得分弹窗挂在 body 下，继承不到宠物根容器。
     useEffect(() => {
@@ -264,6 +270,10 @@ export function createPetMulti(
             // 桌面宠物点了会话气泡：宿主把意图写在这个叶子里，页面据此切会话。
             applyFocusSession(leaf.data);
             return;
+          case 'locale':
+            // 宠物语言（宿主解析的结果）：本页的菜单、气泡、面板据此切换文案。
+            applyLocaleLeaf(leaf.data);
+            return;
         }
       };
 
@@ -335,6 +345,8 @@ export function createPetMulti(
           // 菜单项是当前状态而不是事件，首拉也必须装上，否则刷新后第三方菜单会一直为空。
           menuItemsRef.current = readMenuItems(s.sections.menu?.data, 'web');
           setMenuItems(menuItemsRef.current);
+          // 语言同样是状态：首拉必须装上，否则刷新后要等宿主下一次改语言才切过来。
+          applyLocaleLeaf(s.sections.locale?.data);
           // 睡觉同样是状态而不是事件：刷新页面时宿主仍记着它在睡，首拉必须补一次；
           // 否则页面显示醒着，而宿主对「已在睡」不回写叶子，只能等宿主重启才恢复。
           for (const [petId, entry] of Object.entries(s.pets)) {

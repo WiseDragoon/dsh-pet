@@ -8,6 +8,7 @@
  */
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { t } from './locales/index.ts';
 
 /** 请求安全门面。 */
 export interface RequestSecurity {
@@ -78,6 +79,7 @@ export function createRequestSecurity(): RequestSecurity {
         base.username ||
         base.password
       ) {
+        // 只在启动装配与拉起桌面窗口时调用，失败只会落进命令行与日志：按约定保持中文。
         throw new Error('设置地址必须是本机 HTTP 地址');
       }
       return `${base.origin}/standalone-ai/#token=${token}`;
@@ -86,7 +88,7 @@ export function createRequestSecurity(): RequestSecurity {
       const host = req.headers.host;
       const port = req.socket.localPort;
       if (!port || (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`)) {
-        return rejectRequest(res, 403, '仅允许当前本机地址');
+        return rejectRequest(res, 403, t('security.localOnly'));
       }
       // 文件页渲染器也要带令牌：沙箱网页同样会发来 null 来源。
       // 同一渲染器加载媒体时可能完全不带 Origin，只有这种情况才放行。
@@ -100,12 +102,12 @@ export function createRequestSecurity(): RequestSecurity {
         ((req.headers.origin !== undefined && req.headers.origin !== `http://${host}`) ||
           req.headers['sec-fetch-site'] === 'cross-site')
       ) {
-        return rejectRequest(res, 403, '不允许跨站请求');
+        return rejectRequest(res, 403, t('security.crossSite'));
       }
       try {
         if (publicRead(req) && !fileOrigin) return true;
       } catch {
-        return rejectRequest(res, 400, '请求地址无效');
+        return rejectRequest(res, 400, t('http.badUrl'));
       }
       // 页内请求走请求头；刷新后地址栏令牌已被清掉，改用首次访问换来的 HttpOnly cookie。
       const header = req.headers['x-dsh-pet-token'];
@@ -113,7 +115,7 @@ export function createRequestSecurity(): RequestSecurity {
       const supplied = fromHeader ? header : readTokenCookie(req);
       // 先按固定形状校验，再走定时安全比较，避免长度与内容泄漏。
       if (!TOKEN_SHAPE.test(supplied) || !timingSafeEqual(Buffer.from(supplied), Buffer.from(token))) {
-        return rejectRequest(res, 403, '请从桌宠菜单重新打开设置');
+        return rejectRequest(res, 403, t('security.reopen'));
       }
       if (fromHeader && readTokenCookie(req) !== token) {
         // 会话级 cookie：不设 Max-Age，关掉浏览器即失效，同一进程内刷新继续可用。

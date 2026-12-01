@@ -14,6 +14,7 @@ import { flattenPetList, readAllConfig } from '../host/config.ts';
 import { dshHomeDir } from '../host/helper-process.ts';
 import { apply } from '../host/index.ts';
 import { createFileLogger, setDefaultLogger } from '../host/log-file.ts';
+import { getPetLang } from '../shared/lang.ts';
 import { createStandaloneAi } from '../standalone/ai-provider.ts';
 import { packageVersion } from '../standalone/check.ts';
 import { createStandaloneContext, type RegisteredRoute } from '../standalone/context.ts';
@@ -21,6 +22,7 @@ import { configPathsFor } from '../standalone/options.ts';
 import { createRequestSecurity } from '../standalone/request-security.ts';
 
 import { installDesktopAuth, type DesktopSession } from './desktop-auth.ts';
+import { renderLandingPage, type LandingInfo } from './landing-page.ts';
 import { startRouter } from './router.ts';
 import { ROUTE_SEGMENT } from '../shared/constants.ts';
 
@@ -135,6 +137,8 @@ async function boot(): Promise<void> {
 
   // helper 读它决定建几个窗口；读不到时它会回落到单个默认窗口，首帧再由渲染端自校正
   process.env.DSH_PET_PETS = JSON.stringify(desktopPets());
+  // helper 启动时读一次语言（托盘文案与窗口首帧）：必须在 apply 之后取，那时宿主已解析出宠物语言。
+  process.env.DSH_PET_LANG = getPetLang();
 
   // 同进程跑 Helper：建窗、托盘、IPC、碰撞都在它内部完成（CJS，需要 require）。
   // 渲染端日志必须转出来——打包后的应用没有控制台，渲染端报错只会表现成「窗口透明」。
@@ -211,39 +215,6 @@ function status(port: number): Record<string, unknown> {
 /** 落地页：配置项只能改文件，可视化配置在 /standalone-ai/（需令牌）。 */
 function landingPage(port: number): string {
   const info = status(port);
-  const pets = (info.pets as Array<Record<string, unknown>>) ?? [];
-  const petLines = pets.length
-    ? pets
-        .map((pet) => `<li>${escapeHtml(String(pet.name ?? pet.id))}（${escapeHtml(String(pet.display))}）</li>`)
-        .join('')
-    : '<li>（未读到宠物，检查配置文件）</li>';
-  return `<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>dsh-pet</title>
-<style>
-  body{font:14px/1.7 "Segoe UI",system-ui,sans-serif;margin:0;padding:32px;background:#f6f8fa;color:#1f2328}
-  main{max-width:720px;margin:0 auto;background:#fff;border:1px solid #d0d7de;border-radius:12px;padding:28px 32px}
-  h1{font-size:20px;margin:0 0 4px} .sub{color:#656d76;margin-bottom:20px}
-  h2{font-size:14px;margin:22px 0 6px} code{background:#f6f8fa;border:1px solid #d0d7de;border-radius:6px;padding:1px 6px;font-size:12px}
-  ul{margin:6px 0;padding-left:20px} a{color:#0969da}
-</style></head>
-<body><main>
-  <h1>dsh-pet 桌宠</h1>
-  <div class="sub">版本 ${escapeHtml(String(info.version))} · 端口 ${port}</div>
-  <h2>宠物</h2><ul>${petLines}</ul>
-  <h2>配置文件</h2>
-  <p><code>${escapeHtml(String(info.configFile))}</code></p>
-  <p>改完配置后从托盘退出、重新打开应用即可生效（本模式没有「重载配置」菜单）。</p>
-  <h2>AI 设置</h2>
-  <p>AI 模型与密钥的配置页需要令牌，请<strong>右键桌宠 →「打开 AI 设置」</strong>，会直接打开已授权的页面。</p>
-  <h2>状态</h2>
-  <p><a href="/health">/health</a> · <a href="/standalone-ai/">配置页（未授权时读写会返回 403）</a></p>
-</main></body></html>`;
-}
-
-/** HTML 转义：落地页拼字符串用。 */
-function escapeHtml(value: string): string {
-  return value.replace(
-    /[&<>"']/g,
-    (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] ?? ch,
-  );
+  const pets = Array.isArray(info.pets) ? (info.pets as LandingInfo['pets']) : [];
+  return renderLandingPage({ version: info.version, configFile: info.configFile, pets }, port);
 }

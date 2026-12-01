@@ -7,6 +7,7 @@
  * @module dsh-pet/src/client/settings/paths-cards
  */
 import type { FunctionComponent } from 'react';
+import { formatText } from '../../shared/lang.ts';
 import type { ConfigMeta } from './config/index.ts';
 import type { SettingsRuntime } from './runtime.ts';
 import { MONO_STACK, makeUiKit } from './ui.ts';
@@ -47,7 +48,11 @@ export function makePathsCards(rt: SettingsRuntime): PathsCards {
     const line = (key: string, value: string | undefined, suffix = '') =>
       value === undefined
         ? null
-        : h('div', { key, className: 'dsh-pet-cfg__path', children: t(key) + '：' + value + suffix });
+        : h('div', {
+            key,
+            className: 'dsh-pet-cfg__path',
+            children: formatText(t('labelValue'), { label: t(key), value: value + suffix }),
+          });
     const body = [
       line('defaultConfig', paths.default),
       line('userConfig', paths.user),

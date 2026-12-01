@@ -20,11 +20,12 @@ import { composeSystemPrompt, petPersona } from '../persona.ts';
 import { festivalOf } from '../time-context.ts';
 import { findPetInstance, readAllConfig, removeRoundsByTs, sliceMemoryRounds } from '../config.ts';
 import type { PetImageRef } from '../image-attachment.ts';
+import { apiText } from '../locales/index.ts';
 import { limitPool, matchMeme, pickMeme, readMemePool, type MemeEntry } from '../memes.ts';
-import { generateWhisper } from '../whisper.ts';
+import { speechText } from '../prompts/locales/index.ts';
+import { generateWhisper, sleepTalkInstruction } from '../whisper.ts';
 import { createMemoryOrphans } from './memory-orphans.ts';
 import { configuredModel } from '../model-selection.ts';
-import { SLEEP_TALK_INSTRUCTION } from '../whisper.ts';
 import { pickVoiceSurface, type VoiceTarget } from '../surface.ts';
 import type { HostSetup } from './setup.ts';
 import type { HostContext } from './context.ts';
@@ -261,7 +262,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
     const found = findPetInstance(cfg, petId);
     // 宠物可能在「校验那次读」与这里之间被删（配置随时会变，两次读之间就是窗口）：
     // 明确失败、不生成不写 S——写下去就是一只已不存在宠物的幽灵叶子（常驻到进程重启）。
-    if (!found) return { ok: false, reason: 'unknown-pet', message: '没有这只桌宠：' + petId };
+    if (!found) return { ok: false, reason: 'unknown-pet', message: apiText('pet.unknown', { petId }) };
     // 每一类语音由自己的开关决定：周期调度看 voiceWhisperEnabled，手动触发（右键菜单、
     // 斜杠命令）看 voiceEnabled。叶子不带 voiceTo = 谁都不念，气泡照旧弹。
     const whisperVoiceOn = cfg.main?.voiceWhisperEnabled === true;
@@ -274,7 +275,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
     // 点名了却没命中 = 配置写错或图已被删：明确失败，不静默换成另一张（点了 A 却看到 B 会以为坏了）。
     const forced = image === undefined ? undefined : matchMeme(pool, image);
     if (image !== undefined && forced === undefined) {
-      return { ok: false, reason: 'unknown-image', message: '表情包不在池内：' + image };
+      return { ok: false, reason: 'unknown-image', message: speechText('error.memeNotInPool', { name: image }) };
     }
     const meme = forced ?? (found.conf.whisperImageEnabled === true ? pickMeme(pool) : undefined);
     // 模型：条目配置的 whisperModel 优先（留空 = 不指定）；生成侧失败会回落到当前对话的模型重试一次
@@ -310,7 +311,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
     return { ok: true, text: result.text, ...(result.image ? { image: result.image } : {}) };
   };
 
-  /** 生成并写一句梦话：system 只用人设，功能指令在 whisper（与碎碎念同属代码常量）；不配图、不念、不换动画。
+  /** 生成并写一句梦话：system 只用人设，功能指令在 whisper（与碎碎念同属代码文案，按当前语言取）；不配图、不念、不换动画。
    *  睡着时「换动画」本身就是打扰，所以写 `say` 显式 `anim: false`，也不写 `voiceTo`。
    *  @returns 是否真的生成并写进了 S；失败只留一行日志，调度下一拍再试。 */
   const publishSleepTalk = async (petId: string): Promise<boolean> => {
@@ -321,7 +322,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
     const result = await generateWhisper(ctx, {
       system,
       preferred: configuredModel(found.conf, 'whisperModel'),
-      instruction: SLEEP_TALK_INSTRUCTION,
+      instruction: sleepTalkInstruction(),
     });
     if (!result.ok) {
       log.warn(
@@ -435,7 +436,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
     const expired: ChatGenerateResult = {
       ok: false,
       reason: 'generate-error',
-      message: `生成超时（${CHAT_TIMEOUT_MS}ms）`,
+      message: speechText('error.timeout', { ms: CHAT_TIMEOUT_MS }),
     };
     const deadline = new Promise<ChatGenerateResult>((resolve) => {
       signal.addEventListener('abort', () => resolve(expired), { once: true });
@@ -444,7 +445,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
       const result = await Promise.race([Promise.resolve(generate.call(provider, input, signal)), deadline]);
       if (isChatGenerateResult(result)) return result;
       log.warn('[dsh-pet] 生成实现返回非法结果 id=' + provider.id);
-      return { ok: false, reason: 'generate-error', message: '生成实现返回了非法结果' };
+      return { ok: false, reason: 'generate-error', message: speechText('error.invalidResult') };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       log.warn('[dsh-pet] 生成实现失败 id=' + provider.id + '：' + message);
@@ -466,7 +467,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
     const epochAtStart = deletedEpoch.get(petId) ?? 0;
     // 读上下文只占一次短锁：召回与模型调用都在锁外。
     const context = await withMemoryLock(() => readContext(petId, env));
-    if (context === null) return { ok: false, reason: 'unknown-pet', message: '没有这只桌宠：' + petId };
+    if (context === null) return { ok: false, reason: 'unknown-pet', message: apiText('pet.unknown', { petId }) };
     const { cfg, found, pool, actions, list, system } = context;
     // 记忆实现：配置里的 id 决定用谁；未注册的 id 在解析时就回落内置，这里补一条日志说明。
     const memoryConf = found.conf.memory;
@@ -586,7 +587,9 @@ export function createChatMemory(deps: ChatMemoryInput) {
       const cfg = readAllConfig(configPaths);
       const found = findPetInstance(cfg, petId);
       // 与对话同一支：宠物随时可能被删，明确失败，不在文件里留没人消费的分桶
-      if (!found) return { ok: false as const, reason: 'unknown-pet' as const, message: '没有这只桌宠：' + petId };
+      if (!found) {
+        return { ok: false as const, reason: 'unknown-pet' as const, message: apiText('pet.unknown', { petId }) };
+      }
       // 删除代数 +1：正在生成的那一轮据此放弃写回，避免「删完又冒出来」
       deletedEpoch.set(petId, (deletedEpoch.get(petId) ?? 0) + 1);
       const mem = await readMemory();

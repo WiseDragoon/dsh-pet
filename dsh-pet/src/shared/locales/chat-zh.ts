@@ -1,0 +1,47 @@
+/**
+ * 对话弹窗中文文案（输入框、附图、截屏、按住说话与发送失败说明）；键集是 en 的真源。
+ */
+export const chatZh = {
+  'input.placeholder': '说点什么…',
+  'input.aria': '桌宠对话消息',
+  'input.title': '回车发送 · Shift + 回车换行',
+  'input.tooLong': '超过 {limit} 字。原文已保留，请删减或分段发送。',
+  'button.upload': '上传图片',
+  'button.capture': '截取当前屏幕',
+  'button.hear': '按住说话',
+  'attach.alt': '已选图片',
+  'attach.remove': '移除图片',
+  'image.unsupported': '只支持 PNG / JPEG / WebP / GIF',
+  'image.readFailed': '读图失败：{message}',
+  'image.unreadable': '这个文件读不出来',
+  'image.undecodable': '这个文件解不出图片',
+  'image.tooLarge': '无法压到预算内',
+  'image.notSendable': '不是可发送的图片',
+  'capture.unsupported': '当前环境不支持截屏',
+  'capture.tryUpload': '当前环境不支持截屏，先用上传试试',
+  'capture.empty': '没有取到屏幕画面',
+  'capture.failed': '截屏失败：{message}',
+  'send.encoding': '图片还在处理，稍等一下',
+  'send.failed': '对话失败：{message}',
+  'send.error': '对话异常：{message}',
+  'send.invalidResponse': 'dsh-pet: 对话响应非法',
+  'hear.insecure': '当前地址不支持录音：用 https 或 localhost 打开才有麦克风',
+  'hear.noUrl': '这个入口没有接上识别地址',
+  'hear.unsupported': '这个宿主没开语音识别',
+  'hear.badRequest': '音频没通过宿主校验',
+  'hear.network': '识别请求失败：{message}',
+  'hear.failed': '识别失败：{message}',
+  'hear.unknownReason': '未知原因',
+  'hear.notJson': '识别响应不是 JSON',
+  'hear.transcribing': '识别中…',
+  'hear.empty': '没录到声音',
+  'hear.silent': '没听到声音，检查一下麦克风',
+  'hear.unclear': '没听清，再说一次',
+  'hear.error': '录音出错：{message}',
+  'hear.opening': '正在打开麦克风…',
+  'hear.micFailed': '打不开麦克风：{message}',
+  'hear.recording': '录音中 {time} · 松开结束',
+};
+
+/** 对话弹窗文案的键。 */
+export type ChatKey = keyof typeof chatZh;

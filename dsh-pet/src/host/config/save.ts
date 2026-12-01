@@ -8,9 +8,11 @@
 import { defaultLog } from '../log-file.ts';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { getPetLang } from '../../shared/lang.ts';
 import { CORNER_SET, isValidPetId, PET_DISPLAY_SET } from './constants.ts';
 import { isValidSizePercent } from '../../shared/pet-size.ts';
 import type { ConfigPaths } from './constants.ts';
+import { defaultFileOf } from './read.ts';
 import { fontValid, modelSelectionValid, physicsValid, topFieldValid } from './validate.ts';
 import type { MemoryConfig } from '../../shared/memory.ts';
 
@@ -132,6 +134,9 @@ export function saveUserConfig(
   // 因此这里与其它可选字段不同——判的是 undefined 而不是真值，清空输入框必须能写回空串。
   const ec = o.environmentCity;
   if (ec !== undefined && !topFieldValid('environmentCity', ec)) return null;
+  // 宠物语言（全局，只读 main）：auto / zh / en 三选一，与读取侧同一份校验；没传走透传保留。
+  const lg = o.language;
+  if (lg !== undefined && !topFieldValid('language', lg)) return null;
   // 播放音量（全局系数，0–1）：与上面同一套语义——传了必须合法，没传走透传保留。
   const vv = o.voiceVolume;
   if (vv !== undefined && !topFieldValid('voiceVolume', vv)) return null;
@@ -219,6 +224,7 @@ export function saveUserConfig(
   if (sp !== undefined) outConfig.speechProvider = sp;
   if (mem !== undefined) outConfig.memory = cleanMemory(mem as Record<string, unknown>);
   if (ec !== undefined) outConfig.environmentCity = String(ec).trim();
+  if (lg !== undefined) outConfig.language = lg;
   if (te !== undefined) outConfig.trayEnabled = te;
   if (ph !== undefined) outConfig.physics = ph;
   if (aw !== undefined) outConfig.animationWeights = cleanWeights(aw as Record<string, unknown>);
@@ -252,6 +258,7 @@ export function saveUserConfig(
   if (sp !== undefined) bodyOwned.add('speechProvider');
   if (mem !== undefined) bodyOwned.add('memory');
   if (ec !== undefined) bodyOwned.add('environmentCity');
+  if (lg !== undefined) bodyOwned.add('language');
   if (te !== undefined) bodyOwned.add('trayEnabled');
   if (ph !== undefined) bodyOwned.add('physics');
   if (aw !== undefined) bodyOwned.add('animationWeights');
@@ -274,11 +281,12 @@ export function saveUserConfig(
  * 同步用户层（POST /config，设置页「同步」）：把内置默认配置原文写入用户主配置文件。
  * 复制原文而不是删除用户层：既等价于恢复默认（合并结果 = 内置默认），又让用户拿到一份含全部
  * 注释、开箱可编辑的完整配置。读取侧统一走 stripJsonc，带注释写入照样能读。
+ * 写当前语言的那份内置默认（注释与台词随语言）；切换语言后台词仍会跟随，见 ./merge 的孪生规则。
  * 注意：文件一旦生成即成为显式覆盖层，插件升级改了内置默认后，文件里的旧值仍会继续生效。
  * 默认文件缺失 / 目录不可写 → 直接抛，由路由回 200 + 失败实体（`generate-error`），绝不静默留下半个配置文件。
  */
 export function syncUserConfigFromDefault(paths: ConfigPaths): void {
-  const raw = readFileSync(paths.defaultFile, 'utf8');
+  const raw = readFileSync(defaultFileOf(paths, getPetLang()), 'utf8');
   mkdirSync(dirname(paths.userFile), { recursive: true });
   writeFileSync(paths.userFile, raw, 'utf8');
 }

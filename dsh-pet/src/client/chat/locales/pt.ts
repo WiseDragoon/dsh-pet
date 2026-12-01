@@ -8,6 +8,7 @@ export const pt: Record<Key, string> = {
   tabGuide: 'Converse com todos os bichinhos de desktop; clique em uma aba para trocar',
   loading: 'Carregando…',
   emptyNoPet: 'Nenhum bichinho para conversar',
+  petNameFallback: 'Bichinho',
   emptyNoChat: 'Ainda não há conversas',
   older: 'Carregar anteriores',
   olderEnd: 'Você chegou ao início',

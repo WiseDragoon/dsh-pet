@@ -20,6 +20,7 @@ import { registerPetChatTab, openPetChatTab } from './chat/register.ts';
 import { PET_CHAT_COMMAND_ID, registerPetChatShortcut } from './chat/shortcut.ts';
 import { dicts as chatDicts, NS as CHAT_NS } from './chat/locales/index.ts';
 import { registerPetCardShortcuts } from './pet/card/shortcut.ts';
+import { startLocaleReport, withPetText } from './lang-sync.ts';
 import type * as ReactNS from 'react';
 import type * as PrimitivesNS from '@deepseek-ai/dsh-client-ui-primitives';
 
@@ -72,12 +73,14 @@ export function makeFactory(): (require: (mod: string) => any) => any {
     const inject = ['slots', 'locale', 'connection', 'remote', 'remote.commands', 'commandUi'];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- DSH 注入的 ctx（locale/slots/webServer 等 service 无静态类型）
     function apply(ctx: any) {
-      // 设置页文案字典。
+      // 设置页文案字典。翻译平时交给 DSH（跟随 DSH 的语言）；宠物配置强制了语言时改用宠物字典。
       ctx.effect(() => ctx.locale.register(NS, dicts), 'dsh-pet: dictionaries');
-      const t = ctx.locale.bind(NS);
+      const t = withPetText(dicts, ctx.locale.bind(NS));
       // 侧栏对话的文案独立成命名空间：只覆盖对话面板，不与设置页字典混在一起。
       ctx.effect(() => ctx.locale.register(CHAT_NS, chatDicts), 'dsh-pet: chat dictionaries');
-      const chatT = ctx.locale.bind(CHAT_NS);
+      const chatT = withPetText(chatDicts, ctx.locale.bind(CHAT_NS));
+      // 把本页的生效语言报给宿主：DSH 处于自动选择语言时，宿主只能从页面得知用户看到的是哪种语言。
+      ctx.effect(() => startLocaleReport(ctx.locale), 'dsh-pet: locale report');
 
       // 同页第三方插件可通过 Cordis 服务 petApi7340 读取本页宠物的实况、播放进度、最近一拍状态与菜单点击。
       // 只开读，控制仍走 HTTP，避免出现两条控制通道。

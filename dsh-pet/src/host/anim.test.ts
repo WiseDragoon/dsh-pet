@@ -12,6 +12,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import { animationNames, decideAnim } from './anim.ts';
 
 /** 与 assets/config.jsonc 同形状的动画配置：覆盖菜单树的 7 个池 + 玩法池 baifan */
@@ -281,5 +282,30 @@ describe('decideAnim —— facing（朝向，可选）', () => {
   test('facing 不影响 name / url 二选一那条校验', () => {
     assert.equal(decide({ name: '东张西望', url: 'https://x/y.webm', facing: 'left' }).ok, false);
     assert.equal(decide({ name: undefined, url: undefined, facing: 'left' }).ok, false);
+  });
+});
+
+describe('decideAnim —— 失败说明的语言', () => {
+  test('中文：未知宠物与未知动画逐字不变', () => {
+    const pet = decide({ requested: 'ghost' });
+    assert.equal(pet.ok === false && pet.message, '没有这只桌宠：ghost');
+    const anim = decide({ name: '不存在' });
+    assert.equal(anim.ok === false && anim.message, '没有这个动画：不存在');
+  });
+
+  test('英文：同一批失败按英文说明，动画名原样带出', () => {
+    setPetLang('en');
+    try {
+      const pet = decide({ requested: 'ghost' });
+      assert.equal(pet.ok === false && pet.message, 'No such pet: ghost');
+      const anim = decide({ name: '不存在' });
+      assert.equal(anim.ok === false && anim.message, 'No such animation: 不存在');
+      const both = decide({ name: '东张西望', url: 'https://x/y.webm' });
+      assert.equal(both.ok === false && both.message, 'Give only one of name and url');
+      const badUrl = decide({ name: undefined, url: 'file:///etc/passwd' });
+      assert.equal(badUrl.ok === false && badUrl.message, 'url must be a full http/https URL');
+    } finally {
+      resetPetLang();
+    }
   });
 });

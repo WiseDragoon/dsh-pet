@@ -3,10 +3,11 @@
  *
  * 按键的通用规则由 shared/hotkey 的测试钉住，这里只验「哪个键」这一条。
  */
-import { describe, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { TODO_HOTKEY_HINT, isTodoHotkey } from './hotkey.ts';
+import { resetPetLang, setPetLang } from '../lang.ts';
+import { TODO_HOTKEY_HINT, isTodoHotkey, todoHotkeyHint } from './hotkey.ts';
 import type { HotkeyEvent } from '../hotkey.ts';
 
 /** 一个最小的键盘事件替身。 */
@@ -36,5 +37,15 @@ describe('isTodoHotkey —— 裸按 D 才开关面板', () => {
 
   test('菜单提示与按键说的是同一个键', () => {
     assert.ok(TODO_HOTKEY_HINT.startsWith('D'), `提示应写明 D，实得 ${TODO_HOTKEY_HINT}`);
+  });
+});
+
+describe('todoHotkeyHint —— 键帽文案跟着语言走', () => {
+  afterEach(() => resetPetLang());
+
+  test('中文与冻结常量一致，英文只写键名', () => {
+    assert.equal(todoHotkeyHint(), TODO_HOTKEY_HINT);
+    setPetLang('en');
+    assert.equal(todoHotkeyHint(), 'D');
   });
 });

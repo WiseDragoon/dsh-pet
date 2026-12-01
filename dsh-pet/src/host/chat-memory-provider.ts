@@ -8,6 +8,7 @@
  * @module dsh-pet/src/host/chat-memory-provider
  */
 import type { ChatGenerateInput, ChatGenerateResult } from './chat.ts';
+import { providerText } from './locales/index.ts';
 import type { MemeEntry } from './memes.ts';
 import type { WeatherFacts } from './time-context.ts';
 
@@ -122,7 +123,10 @@ const PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 /** 内置实现：不读文件、不写文件；召回直接把核心拼好的那份交回去。 */
 const nativeProvider: ChatMemoryProvider = {
   id: NATIVE_MEMORY_ID,
-  name: '内置记忆',
+  // getter：出目录时现读，设置页下拉随语言切换
+  get name() {
+    return providerText('memory.native.name');
+  },
   recall: (req) => req.prepared,
 };
 
@@ -136,25 +140,27 @@ const providers = new Map<string, ChatMemoryProvider>([[NATIVE_MEMORY_ID, native
  * @throws {TypeError} 任一字段缺失、类型不符、id 形态非法或占用内置标识时。
  */
 function validateMemoryProvider(def: unknown): asserts def is ChatMemoryProvider {
-  if (!def || typeof def !== 'object') throw new TypeError('记忆 provider 定义必须是对象');
+  if (!def || typeof def !== 'object') throw new TypeError(providerText('memory.notObject'));
   const provider = def as Record<string, unknown>;
   if (typeof provider.id !== 'string' || !PROVIDER_ID_PATTERN.test(provider.id)) {
-    throw new TypeError(`provider id 必须是小写 kebab-case，收到 ${JSON.stringify(provider.id)}`);
+    // String() 包一层：JSON.stringify(undefined) 不是字符串，模板里要照旧显示成 undefined
+    throw new TypeError(providerText('provider.idInvalid', { got: String(JSON.stringify(provider.id)) }));
   }
-  if (provider.id === NATIVE_MEMORY_ID) throw new TypeError(`不能占用内置实现标识: ${NATIVE_MEMORY_ID}`);
+  const id = provider.id;
+  if (id === NATIVE_MEMORY_ID) throw new TypeError(providerText('memory.nativeReserved', { id: NATIVE_MEMORY_ID }));
   if (typeof provider.name !== 'string' || provider.name.trim() === '') {
-    throw new TypeError(`provider ${provider.id} 的 name 必须是非空字符串`);
+    throw new TypeError(providerText('provider.nameInvalid', { id }));
   }
   if (
     typeof provider.recall !== 'function' &&
     typeof provider.capture !== 'function' &&
     typeof provider.generate !== 'function'
   ) {
-    throw new TypeError(`provider ${provider.id} 的 recall / capture / generate 至少要有一个是函数`);
+    throw new TypeError(providerText('memory.hooksMissing', { id }));
   }
   const timeoutMs = provider.timeoutMs;
   if (timeoutMs !== undefined && (typeof timeoutMs !== 'number' || !Number.isFinite(timeoutMs) || timeoutMs <= 0)) {
-    throw new TypeError(`provider ${provider.id} 的 timeoutMs 必须是正有限数，收到 ${JSON.stringify(timeoutMs)}`);
+    throw new TypeError(providerText('provider.timeoutInvalid', { id, got: String(JSON.stringify(timeoutMs)) }));
   }
 }
 
@@ -167,7 +173,7 @@ function validateMemoryProvider(def: unknown): asserts def is ChatMemoryProvider
  */
 export function registerChatMemoryProvider(def: ChatMemoryProvider): () => void {
   validateMemoryProvider(def);
-  if (providers.has(def.id)) throw new TypeError(`记忆 provider id 已被注册: ${def.id}`);
+  if (providers.has(def.id)) throw new TypeError(providerText('memory.duplicate', { id: def.id }));
   providers.set(def.id, def);
   return () => {
     if (providers.get(def.id) === def) providers.delete(def.id);

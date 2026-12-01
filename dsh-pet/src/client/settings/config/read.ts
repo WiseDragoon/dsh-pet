@@ -5,6 +5,7 @@
  * @module dsh-pet/src/client/settings/config/read
  */
 import { DEFAULT_FONT } from '../../../shared/fonts.ts';
+import { isLanguageSetting, type LanguageSetting } from '../../../shared/lang.ts';
 import type { MemoryConfig, PowerContextConfig } from '../../../shared/memory.ts';
 import { DEFAULT_PHYSICS } from '../../../shared/physics.ts';
 import type { FontConfig, ModelSelection, Pet, PhysicsParams, Weights } from '../../../shared/types.ts';
@@ -53,6 +54,8 @@ export interface MainConfigPatch {
   memory?: MemoryConfig;
   /** 天气城市覆盖；空串 = 跟随 IP 自动定位（与缺省不同，空串是可信值）。 */
   environmentCity?: string;
+  /** 宠物语言：auto 跟随 DSH，zh / en 强制；缺省表示这次响应里没有可信值。 */
+  language?: LanguageSetting;
   /** 物理参数：成品已按「内置默认 ← 用户层」填满，缺子键再用内置默认兜底一次。 */
   physics?: PhysicsParams;
   /** 字体：同物理参数。 */
@@ -133,6 +136,7 @@ export function readMainConfig(merged: MergedConfig): MainConfigPatch | null {
   const memory = readMemory(main.memory);
   if (memory) patch.memory = memory;
   if (typeof main.environmentCity === 'string') patch.environmentCity = main.environmentCity;
+  if (isLanguageSetting(main.language)) patch.language = main.language;
   if (main.physics && typeof main.physics === 'object') {
     patch.physics = { ...DEFAULT_PHYSICS, ...(main.physics as PhysicsParams) };
   }

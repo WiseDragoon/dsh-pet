@@ -9,6 +9,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../../shared/lang.ts';
 import { pickReminderSpeaker, tickTodoReminders } from './todo-reminders.ts';
 import type { TodoRecord } from '../todo/types.ts';
 
@@ -185,5 +186,18 @@ describe('tickTodoReminders —— 一拍', () => {
       'desktop',
       '两端都显示时交给桌面端：桌面端必然有窗口，网页端随时可能关掉',
     );
+  });
+});
+
+describe('tickTodoReminders —— 提醒气泡的语言', () => {
+  test('写进 say 的提醒按到点那一刻的语言：英文', async () => {
+    const { deps, writes } = harness({ todos: [todo({ text: 'Weekly report' })] });
+    setPetLang('en');
+    try {
+      await tickTodoReminders(deps);
+    } finally {
+      resetPetLang();
+    }
+    assert.equal((writes[0]?.data as { text?: string }).text, 'Master, "Weekly report" is due in 10 minutes!');
   });
 });

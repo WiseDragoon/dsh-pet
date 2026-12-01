@@ -169,6 +169,9 @@ const BRIDGE = process.env.DSH_PET_BRIDGE === '1';
  *  'web'        = dsh web / 手写 start-desktop（无该变量）→ 默认浏览器打开站点。 */
 const OPEN_TARGET_RAW = process.env.DSH_PET_OPEN_TARGET;
 const OPEN_TARGET = OPEN_TARGET_RAW === 'desktop' || OPEN_TARGET_RAW === 'standalone' ? OPEN_TARGET_RAW : 'web';
+/** 当前界面语言：首值取宿主拉起时注入的 DSH_PET_LANG（缺省按中文，与引入多语言之前一致），
+ *  运行期由渲染端按 /state 的 sections.locale 经 pet:set-lang 回报。托盘按它出字，新建的窗口按它带首值。 */
+let petLang = process.env.DSH_PET_LANG === 'en' ? 'en' : 'zh';
 /** 协议行前缀（与 helper-process.ts 的 BRIDGE_PREFIX 一致） */
 const BRIDGE_PREFIX = 'dsh-pet-bridge:';
 
@@ -222,6 +225,7 @@ const petWindows = createWindows({
   shouldReassertTopmost,
   topmostLevel,
   taskbarWatchdogEnabled: taskbarWatchdogEnabledFromEnv(process.env.DSH_PET_TASKBAR_WATCHDOG),
+  lang: () => petLang,
 });
 /** 托盘：显示开关与退出入口。 */
 const tray = createTray({
@@ -236,7 +240,15 @@ const tray = createTray({
   petRoute: PET_ROUTE,
   platform: TRAY_PLATFORM,
   helperDir: __dirname,
+  lang: () => petLang,
 });
+
+/** 渲染端回报的界面语言：每个宠物窗口各报一次，同值不重建；变了就按新语言重建托盘。 */
+function onRendererLang(lang) {
+  if (lang === petLang) return;
+  petLang = lang;
+  void tray.refresh();
+}
 
 /**
  * 应用模式的重建钩子：同进程里没有「重启 helper 进程」这条路，宿主改完显示位置会调它——
@@ -301,7 +313,7 @@ app.whenReady().then(() => {
   powerMonitor.on('resume', reassertTaskbar);
   powerMonitor.on('unlock-screen', reassertTaskbar);
 
-  registerIpc({ ipcMain, petWindows, shell, openTarget: OPEN_TARGET, petRoute: PET_ROUTE });
+  registerIpc({ ipcMain, petWindows, shell, openTarget: OPEN_TARGET, petRoute: PET_ROUTE, onLang: onRendererLang });
   createDisplaySync({ screen, petWindows, dpi });
 
   // 冒烟自检（默认关闭）：DSH_PET_SMOKE=1 时延时截图到 DSH_PET_SMOKE_OUT 后退出，

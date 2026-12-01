@@ -2,10 +2,11 @@
  * 睡觉快捷键（Z）的判据测试：钉住「裸按才切换、输入框里不抢」与「文案与按键同一份事实」。
  * 跑法：node --experimental-strip-types --test src/shared/sleep-hotkey.test.ts
  */
-import { test, describe } from 'node:test';
+import { afterEach, test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { SLEEP_HOTKEY_HINT, isSleepHotkey } from './sleep-hotkey.ts';
+import { resetPetLang, setPetLang } from './lang.ts';
+import { SLEEP_HOTKEY_HINT, isSleepHotkey, sleepHotkeyHint } from './sleep-hotkey.ts';
 import type { HotkeyEvent } from './hotkey.ts';
 
 /** 只造判据用到的字段，不需要真的 KeyboardEvent。 */
@@ -46,5 +47,15 @@ describe('isSleepHotkey —— 裸按 Z 才切换', () => {
 
   test('菜单文案与按键同一份事实', () => {
     assert.equal(SLEEP_HOTKEY_HINT, 'Z 键');
+  });
+});
+
+describe('sleepHotkeyHint —— 键帽文案跟着语言走', () => {
+  afterEach(() => resetPetLang());
+
+  test('中文「Z 键」，英文只写键名', () => {
+    assert.equal(sleepHotkeyHint(), SLEEP_HOTKEY_HINT);
+    setPetLang('en');
+    assert.equal(sleepHotkeyHint(), 'Z');
   });
 });

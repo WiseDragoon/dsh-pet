@@ -21,12 +21,13 @@ export const EDGE_PROVIDER_ID = 'edge';
  */
 const EDGE_TIMEOUT_MS = 28_000;
 
-/** 内置实现：四个中文音色，其余字段全走契约缺省（mp3、无额外元数据）。 */
+/** 内置实现：音色清单原样交给注册表，其余字段全走契约缺省（mp3、无额外元数据）。 */
 export const EDGE_PROVIDER: VoiceProvider = {
   id: EDGE_PROVIDER_ID,
   // 分组标题用品牌写法；id 仍是小写 kebab-case，两者不必一致
   name: 'Edge',
-  voices: VOICES.map((voice) => ({ id: voice.id, name: voice.name, tag: voice.tag })),
+  // 不拷贝：清单里的展示名按读取时的语言现取，拷一份会把名字冻结在模块加载那一刻
+  voices: VOICES,
   format: 'mp3',
   timeoutMs: EDGE_TIMEOUT_MS,
   synthesize,

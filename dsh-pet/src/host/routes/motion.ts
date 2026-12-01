@@ -6,6 +6,7 @@
  */
 import { readAllConfig } from '../config.ts';
 import { decideAnim } from '../anim.ts';
+import { apiText } from '../locales/index.ts';
 import { decidePosition, decideThrow, positionLeafData } from '../motion-cue.ts';
 import { normalizePoseInput } from '../pose.ts';
 import { displayCovers } from '../surface.ts';
@@ -146,15 +147,13 @@ export async function handleMotionRoutes(deps: PetRouteDeps, input: RouteInput):
       // 桌面端实况只对「显示在桌面」的宠物有意义：配置上就不在桌面 → 明确不可用（附实际 display）
       const display = String(who.pet.display ?? '');
       if (!displayCovers('desktop', display)) {
-        return failResult(
-          'pet-not-displayed',
-          who.petId + ' 的显示模式是 ' + display + '；桌面端实况只对 display 含 desktop 的宠物有',
-          { display },
-        );
+        return failResult('pet-not-displayed', apiText('pose.notDesktop', { petId: who.petId, display }), {
+          display,
+        });
       }
       const snap = pose.get(who.petId);
       if (snap === undefined) {
-        return failResult('pose-unavailable', '还没收到过这只宠物的桌面端实况（桌面端没起来，或刚重启还没来得及上报）');
+        return failResult('pose-unavailable', apiText('pose.unavailable'));
       }
       return okResult({ ok: true, petId: who.petId, ...snap });
     } catch (e) {

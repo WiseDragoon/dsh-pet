@@ -8,14 +8,22 @@
  * 只做判定与状态，不碰 DOM 与录音。
  * @module dsh-pet/src/shared/chat/hear-hold
  */
-import { isBareKey } from '../hotkey.ts';
+import { hotkeyHint, isBareKey } from '../hotkey.ts';
 import type { HotkeyEvent } from '../hotkey.ts';
 
-/** 目标键的小写形式：判定与状态机共用这一份，避免两处各写一个字面量。 */
+/** 目标键的小写形式：判定、状态机与键帽文案共用这一份，避免各写一个字面量。 */
 const HEAR_KEY = 'm';
 
-/** 快捷键的显示文案（设置页用）。与 {@link isHearHotkey} 的按键保持同一份事实。 */
-export const HEAR_HOTKEY_HINT = 'M 键';
+/** 快捷键的显示文案（设置页用），按当前语言现取。 */
+export function hearHotkeyHint(): string {
+  return hotkeyHint(HEAR_KEY.toUpperCase());
+}
+
+/**
+ * 冻结的中文键帽。
+ * @deprecated 0.4.9 起改用 {@link hearHotkeyHint}：本常量不随语言变化，只为旧调用方保留。
+ */
+export const HEAR_HOTKEY_HINT = hotkeyHint(HEAR_KEY.toUpperCase(), 'zh');
 
 /**
  * 这次按下该不该被「按住说话」接走：与其他悬停键共用同一条判据。

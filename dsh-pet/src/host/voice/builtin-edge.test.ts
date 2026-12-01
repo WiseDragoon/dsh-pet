@@ -62,3 +62,13 @@ test('目录：每个音色的限定 id 都是 edge/<音色>', () => {
     assert.ok(voice.id.startsWith(`${EDGE_PROVIDER_ID}/`), `限定 id 缺前缀: ${voice.id}`);
   }
 });
+
+test('音色清单原样交给注册表：不拷贝，展示名由 voices.ts 按读取时的语言给出', () => {
+  assert.equal(EDGE_PROVIDER.voices, VOICES, '拷一份会把名字冻结在模块加载那一刻');
+  ensureEdgeProvider();
+  const group = listCatalog().providers.find((item) => item.id === EDGE_PROVIDER_ID);
+  assert.deepEqual(
+    group?.voices.map((voice) => voice.name),
+    VOICES.map((voice) => voice.name),
+  );
+});

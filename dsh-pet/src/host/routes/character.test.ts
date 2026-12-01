@@ -11,6 +11,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
+import { resetPetLang, setPetLang } from '../../shared/lang.ts';
 import { handleCharacterRoutes } from './character.ts';
 import type { PetRouteDeps } from './types.ts';
 import type { RouteResult } from '../http.ts';
@@ -122,5 +123,17 @@ describe('handleCharacterRoutes —— 取图', () => {
     const { status, body } = asText(await read('?root=cat'));
     assert.equal(status, 404);
     assert.equal(body, 'dsh-pet: character not found');
+  });
+});
+
+describe('handleCharacterRoutes —— 缺 root 说明的语言', () => {
+  test('中文逐字不变，英文把「素材根」换成 asset root', async () => {
+    assert.equal(asText(await read('')).body, 'dsh-pet: expected /dsh-pet-7340/character?root=<素材根>');
+    setPetLang('en');
+    try {
+      assert.equal(asText(await read('')).body, 'dsh-pet: expected /dsh-pet-7340/character?root=<asset root>');
+    } finally {
+      resetPetLang();
+    }
   });
 });

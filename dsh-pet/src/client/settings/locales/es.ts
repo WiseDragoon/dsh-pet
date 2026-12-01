@@ -16,6 +16,9 @@ export const es: Record<Key, string> = {
   avatarChange: 'Cambiar',
   avatarUploading: 'Subiendo…',
   avatarUploaded: 'Avatar actualizado',
+  avatarUploadFailed: 'No se pudo subir',
+  avatarUploadFailedHttp: 'No se pudo subir (HTTP {status})',
+  avatarResizeUnsupported: 'Este navegador no puede redimensionar esta imagen',
   petCardHint:
     'Ajustes por mascota: nombre / tamaño / visualización / esquina / márgenes / los cuatro interruptores de funciones. Pulsa "Guardar" abajo para aplicar al instante.',
   globalTitle: 'Interruptores globales',
@@ -119,6 +122,7 @@ export const es: Record<Key, string> = {
   logFile: 'Archivo de registro (para diagnóstico; se puede vaciar)',
   logFileNote:
     'La versión de escritorio no tiene consola, así que todos los registros de ejecución del plugin (inicio, fallos y reinicios de la mascota de escritorio, errores y advertencias) van a este único archivo; adjúntalo al reportar un problema. El límite por archivo es de 1 MB; al llenarse solo se conservan los últimos 512 KB.',
+  labelValue: '{label}: {value}',
   saved: 'Guardado: las mascotas se actualizaron al instante.',
   loadError: 'No se pudo cargar la configuración',
   saveError:
@@ -138,6 +142,7 @@ export const es: Record<Key, string> = {
     '«{entry}» solo tiene esta mascota; si la eliminas, desaparece todo el tipo. Para quitarlo por completo, borra los archivos del pack de la mascota.',
   savePartial:
     'Las mascotas principales se guardaron, pero {names} no se pudo escribir de vuelta: revisa que la configuración del pack sea válida y que el directorio tenga permisos de escritura.',
+  listSeparator: ', ',
   notifyToggle: 'Notificaciones del sistema',
   notifyToggleHint:
     'Avisos del sistema operativo (abajo a la derecha del escritorio) al completarse una conversación, si falla la generación, cuando se solicita permiso o cuando hay que elegir. Por defecto solo mientras esta ventana no tiene el foco.',
@@ -186,6 +191,7 @@ export const es: Record<Key, string> = {
   voiceNameLabel: 'Voz',
   voiceNameHint:
     'Qué voz lee el texto. Las voces provienen de la implementación de síntesis; aparecen más al instalar otra.',
+  voiceTagged: '{name} ({tag})',
   memoryTitle: 'Memoria a largo plazo',
   memoryHint:
     'Qué implementación de memoria atiende el chat. La dirección y el token de abajo son de PowerContext y se ocultan con otras implementaciones.',
@@ -215,6 +221,13 @@ export const es: Record<Key, string> = {
   menuReset: 'Restaurar',
   menuDesktop: 'Escritorio',
   menuGrip: 'Arrastrar para ordenar',
+  languageTitle: 'Idioma',
+  languageHint:
+    'Idioma en el que la mascota habla y muestra texto: menús, burbujas, notificaciones, el panel de tareas, las ventanas de escritorio, esta sección de ajustes y el panel de chat de la mascota. «Seguir a DSH» usa el idioma configurado en DSH (cualquier idioma que no sea chino usa inglés); si eliges chino o inglés, deja de seguir a DSH. Se guarda con «Guardar».',
+  languageLabel: 'Idioma de la mascota',
+  'language.auto': 'Seguir a DSH',
+  'language.zh': '中文',
+  'language.en': 'English',
   environmentTitle: 'Entorno y ubicación',
   environmentHint: 'Qué ciudad se usa para la meteorología. Los cambios se guardan con «Guardar».',
   environmentCityLabel: 'Ciudad',
@@ -312,6 +325,8 @@ export const es: Record<Key, string> = {
   invalidChatImageLimit: 'Revisa el límite de imágenes del chat: debe ser un número ≥ 0 (0 = sin límite).',
   notifyTest: 'Probar notificación',
   notifyTestOk: 'Notificación de prueba enviada; mírala abajo a la derecha del escritorio.',
+  notifyTestTitle: 'Notificación de prueba',
+  notifyTestBody: '[dsh-pet] Las notificaciones del sistema están listas.',
   notifyDenyUnsupported: 'Este entorno no admite notificaciones del sistema (no hay API Notification).',
   notifyDenyBlocked: 'El navegador tiene bloqueado el permiso de notificaciones.',
   notifyDenyRejected: 'Elegiste «Bloquear» en el aviso de permiso.',

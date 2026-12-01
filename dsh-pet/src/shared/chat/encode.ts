@@ -4,8 +4,10 @@
  * 预算依据：宿主按 1 MiB 请求体拒绝，base64 膨胀 4/3，所以解码后上限取 640 KiB。
  * 解码与 base64 编码两个小件（{@link loadImage}、{@link bytesToBase64}）也供设置页的头像上传感复用——
  * 头像的预算与质量阶梯不同，但「怎么把文件读成图、怎么读成规范 base64」只有这一份实现。
+ * 抛出的错误文案按当前语言取，调用方原样展示。
  * @module dsh-pet/src/shared/chat/encode
  */
+import { chatText } from '../locales/index.ts';
 import { type PetImageMediaType, imageMediaTypeOf } from './image-pick.ts';
 
 /** 单张图片的字节上限（解码后）。 */
@@ -56,16 +58,16 @@ export interface EncodedImage {
 export function loadImage(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('这个文件读不出来'));
+    reader.onerror = () => reject(new Error(chatText('image.unreadable')));
     reader.onload = () => {
       const url = typeof reader.result === 'string' ? reader.result : '';
       if (!url) {
-        reject(new Error('这个文件读不出来'));
+        reject(new Error(chatText('image.unreadable')));
         return;
       }
       const img = new Image();
       img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error('这个文件解不出图片'));
+      img.onerror = () => reject(new Error(chatText('image.undecodable')));
       img.src = url;
     };
     reader.readAsDataURL(file);
@@ -119,7 +121,7 @@ export function encodeCanvas(canvas: HTMLCanvasElement): EncodedImage {
       return { base64, mediaType: 'image/jpeg', bytes, width, height, resized: true, previewUrl };
     }
   }
-  throw new Error('无法压到预算内');
+  throw new Error(chatText('image.tooLarge'));
 }
 
 /**
@@ -133,7 +135,7 @@ export function encodeCanvas(canvas: HTMLCanvasElement): EncodedImage {
  */
 export async function encodeImageFile(file: File): Promise<EncodedImage> {
   const mediaType = imageMediaTypeOf(file);
-  if (!mediaType) throw new Error('不是可发送的图片');
+  if (!mediaType) throw new Error(chatText('image.notSendable'));
   const img = await loadImage(file);
   const width = img.naturalWidth || img.width;
   const height = img.naturalHeight || img.height;

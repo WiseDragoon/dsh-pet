@@ -11,6 +11,7 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { speechText } from './prompts/locales/index.ts';
 
 /** 池中一张图：name = 配置键（= 文件名去扩展名），desc = 给模型看的描述。 */
 export interface MemeEntry {
@@ -53,8 +54,13 @@ export function matchMeme(pool: MemeEntry[], name: string): MemeEntry | undefine
   return key ? pool.find((m) => m.name === key) : undefined;
 }
 
-/** 配图选择标记：`[图:名称]` 附在回复末尾（容忍全角冒号与前后空白）。 */
-const IMG_TAG = /\[图[:：]\s*([^\]\n]+?)\s*\]\s*$/;
+/**
+ * 配图选择标记：`[图:名称]` 附在回复末尾（容忍全角冒号与前后空白）。
+ *
+ * 两种语言的指令都要求照写 `图`；另收 `image` / `meme` 两个英文别名兜底——英文对话里模型偶尔会把
+ * 标记名“翻译”掉，不认的话标记会原样漏进气泡。
+ */
+const IMG_TAG = /\[(?:图|image|meme)[:：]\s*([^\]\n]+?)\s*\]\s*$/i;
 
 /**
  * 从模型回复里取配图（对话选图的解析半侧；纯函数，无 LLM 依赖）。
@@ -71,9 +77,9 @@ export function extractChatImage(text: string, pool: MemeEntry[]): { text: strin
   return { text: body, image: hit.name };
 }
 
-/** 表情包清单 → 给模型看的候选列表（一行一张：名称 + 描述）。 */
+/** 表情包清单 → 给模型看的候选列表（一行一张：名称 + 描述，分隔符随当前语言）。 */
 export function memeCatalog(pool: MemeEntry[]): string {
-  return pool.map((m) => '- ' + m.name + '：' + m.desc).join('\n');
+  return pool.map((m) => speechText('meme.catalogLine', { name: m.name, desc: m.desc })).join('\n');
 }
 
 /**

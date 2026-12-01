@@ -3,8 +3,9 @@
  * 鉴权复用 DSH 凭据（`DEEPSEEK_API_KEY`），拿不到就这次失败，不冒充成功。
  * @module dsh-pet/src/host/voice/builtin-deepseek-tts
  */
+import { providerText } from '../locales/index.ts';
 import { registerVoiceProvider, resolveVoice } from './registry.ts';
-import { limitedVoiceId, type SynthInput, type VoiceProvider } from './types.ts';
+import { limitedVoiceId, type SynthInput, type VoiceInfo, type VoiceProvider } from './types.ts';
 
 /** 内置实现的 id；配置里的音色写作 `deepseek/<音色>`。 */
 export const DEEPSEEK_TTS_PROVIDER_ID = 'deepseek';
@@ -12,11 +13,30 @@ export const DEEPSEEK_TTS_PROVIDER_ID = 'deepseek';
 /** 官方接口地址；音频随着合成流式返回，这里整段收下再交给缓存层。 */
 const TTS_ENDPOINT = 'https://api.deepseek.com/v1/tools/tts';
 
-/** 官方声明的音色：`id` 就是请求里的 `voice_id`，其余字段只用于展示。 */
-const VOICES = [
-  { id: 'stella', name: '海星', tag: '女声' },
-  { id: 'tide', name: '暗潮', tag: '男声' },
-] as const;
+/**
+ * 官方声明的音色：`id` 就是请求里的 `voice_id`，其余字段只用于展示。
+ * 名字与标签写成 getter：注册表出目录时现读，切换语言后设置页下拉跟着变，不必重新注册。
+ */
+const VOICES: readonly VoiceInfo[] = [
+  {
+    id: 'stella',
+    get name() {
+      return providerText('voice.deepseek.stella');
+    },
+    get tag() {
+      return providerText('voice.tag.female');
+    },
+  },
+  {
+    id: 'tide',
+    get name() {
+      return providerText('voice.deepseek.tide');
+    },
+    get tag() {
+      return providerText('voice.tag.male');
+    },
+  },
+];
 
 /** 取 DEEPSEEK_API_KEY 的回调；没配置时返回 undefined。 */
 type ResolveKey = () => Promise<string | undefined>;

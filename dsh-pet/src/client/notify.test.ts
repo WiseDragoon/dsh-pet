@@ -4,10 +4,18 @@
  * 会话名那组：四种取不到的情形都必须退成 undefined，交给 shared 侧回落固定文案；
  * 抛错也要在这里收住，否则一条取名失败会把弹窗本身带下水。
  * 提醒那组钉住 #357 的四组合：聚焦 / 失焦 × 开关开 / 关。系统通知与工作状态播报共用这条判定。
+ * 权限那组只钉「询问弹窗被直接关掉」的说明文案：它会原样显示在设置页的红字里，必须跟着宠物语言走。
  */
-import { describe, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { revealSucceeded, sessionTitleFrom, shouldRemind, type SessionNavigator } from './notify.ts';
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
+import {
+  requestNotificationPermission,
+  revealSucceeded,
+  sessionTitleFrom,
+  shouldRemind,
+  type SessionNavigator,
+} from './notify.ts';
 
 /** 只实现命名能力的替身；跳转不参与本测试。 */
 const namedBy = (title: string): SessionNavigator => ({ openSession: () => {}, sessionTitle: () => title });
@@ -77,5 +85,38 @@ describe('revealSucceeded —— /reveal 的应答算不算唤起成功', () => 
     assert.equal(revealSucceeded(200, undefined), false);
     assert.equal(revealSucceeded(200, null), false);
     assert.equal(revealSucceeded(200, 'ok'), false);
+  });
+});
+
+describe('requestNotificationPermission —— 询问弹窗被关掉', () => {
+  /** 换上一个「询问后仍是 default」的 Notification 替身，跑完一次申请再换回去。 */
+  async function requestWhileDismissed(): Promise<Awaited<ReturnType<typeof requestNotificationPermission>>> {
+    const holder = globalThis as { Notification?: unknown };
+    const original = holder.Notification;
+    holder.Notification = { permission: 'default', requestPermission: async () => 'default' };
+    try {
+      return await requestNotificationPermission();
+    } finally {
+      // Node 本身没有 Notification：原来没有就删掉，别留下一个值为 undefined 的全局属性。
+      if (original === undefined) delete holder.Notification;
+      else holder.Notification = original;
+    }
+  }
+
+  afterEach(() => {
+    resetPetLang();
+  });
+
+  test('默认中文 → 「权限未授予（default）」', async () => {
+    assert.deepEqual(await requestWhileDismissed(), { ok: false, reason: 'error', message: '权限未授予（default）' });
+  });
+
+  test('宠物语言是英文 → 英文说明', async () => {
+    setPetLang('en');
+    assert.deepEqual(await requestWhileDismissed(), {
+      ok: false,
+      reason: 'error',
+      message: 'Permission not granted (default)',
+    });
   });
 });

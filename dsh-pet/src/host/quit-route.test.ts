@@ -22,6 +22,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Writable } from 'node:stream';
 
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import { apply } from './index.ts';
 
 /** 包内文件源码（守卫用；相对 src/host/ 解析） */
@@ -190,6 +191,20 @@ describe('POST /quit —— 把退出交给宿主停机', () => {
   test('PUT → 405（退出是动作端点，不是可保存的资源）', async () => {
     const r = await call('/dsh-pet-7340/quit', 'PUT');
     assert.equal(r.status, 405);
+  });
+
+  test('没有能力时的说明：中文逐字不变，英文按当前语言', async () => {
+    delete hostCtx.shutdownApp;
+    try {
+      const zh = JSON.parse((await call('/dsh-pet-7340/quit', 'POST')).body) as { message: string };
+      assert.equal(zh.message, '宿主未提供退出能力（DSH 内请关闭桌面模式）');
+      setPetLang('en');
+      const en = JSON.parse((await call('/dsh-pet-7340/quit', 'POST')).body) as { message: string };
+      assert.equal(en.message, 'The host cannot quit (inside DSH, turn off desktop mode instead)');
+    } finally {
+      resetPetLang();
+      hostCtx.shutdownApp = shutdownSpy;
+    }
   });
 });
 

@@ -7,6 +7,7 @@
  * @module dsh-pet/src/host/routes/session
  */
 import type { RouteResult } from '../http.ts';
+import { apiText } from '../locales/index.ts';
 import { failResult, invalidJson, methodNotAllowed, okResult } from './result.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
 
@@ -37,9 +38,11 @@ export async function handleSessionRoutes(deps: PetRouteDeps, input: RouteInput)
   }
 
   const sessionId = typeof payload?.sessionId === 'string' ? payload.sessionId.trim() : '';
-  if (sessionId === '' || sessionId === UNKNOWN_SESSION_ID) return failResult('bad-request', 'sessionId 必填');
+  if (sessionId === '' || sessionId === UNKNOWN_SESSION_ID) {
+    return failResult('bad-request', apiText('session.idRequired'));
+  }
   if (sessionId.length > MAX_SESSION_ID_CHARS) {
-    return failResult('bad-request', `sessionId 超过 ${MAX_SESSION_ID_CHARS} 字符`);
+    return failResult('bad-request', apiText('session.idTooLong', { max: MAX_SESSION_ID_CHARS }));
   }
 
   const ts = Date.now();

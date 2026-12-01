@@ -1,10 +1,24 @@
 /**
- * 悬停快捷键的通用判据：哪一次按键该被宠物截走。
+ * 悬停快捷键的通用判据：哪一次按键该被宠物截走；以及键帽的显示文案。
  *
  * 纯函数，两端共用；各功能只声明自己那一个键（见 chat/hotkey 与 todo/hotkey）。
  * 桌面端只在窗口已聚焦时收得到按键——透明穿透窗默认不抢焦点。
  * @module dsh-pet/src/shared/hotkey
  */
+import { formatText, getPetLang, pickLang, type PetLang } from './lang.ts';
+import { menuEn } from './locales/menu-en.ts';
+import { menuZh } from './locales/menu-zh.ts';
+
+/**
+ * 键帽文案（菜单项右侧灰字、设置页快捷键表）：中文写「L 键」，英文只写键名。
+ *
+ * @param key - 键名，如 `'L'`、`'1'`。
+ * @param lang - 语言；缺省为进程内当前语言。冻结的中文兼容常量显式传 `'zh'`。
+ * @returns 按语言拼好的键帽文案。
+ */
+export function hotkeyHint(key: string, lang: PetLang = getPetLang()): string {
+  return formatText(pickLang({ zh: menuZh, en: menuEn }, lang)['hotkey.key'], { key });
+}
 
 /** 判据只读这几个字段，测试可以用普通对象代替 KeyboardEvent。 */
 export interface HotkeyEvent {

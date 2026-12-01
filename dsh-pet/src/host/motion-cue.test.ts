@@ -14,6 +14,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import { decidePosition, decideThrow, positionLeafData } from './motion-cue.ts';
 
 /** 最小可用成品配置：两个条目各一只宠物（与 ./anim.test.ts 同一形状） */
@@ -162,5 +163,33 @@ describe('宠物解析口径（两条接口共用）', () => {
     assert.equal(reasonOf(m), 'bad-request', 'mode 非法同样先于宠物解析报错');
     const t = decideThrow({ cfg, requested: 'nope', angle: 0, power: -1 });
     assert.equal(reasonOf(t), 'bad-request');
+  });
+});
+
+describe('decidePosition / decideThrow —— 失败说明的语言', () => {
+  test('中文：坐标、模式与未知宠物逐字不变', () => {
+    const x = decidePosition({ cfg, requested: 'main', x: 'a', y: 0, mode: 'spring' });
+    assert.equal(x.ok === false && x.message, 'x 必须是有限数字');
+    const pet = decideThrow({ cfg, requested: 'ghost', angle: 90, power: 1 });
+    assert.equal(pet.ok === false && pet.message, '没有这只桌宠：ghost');
+  });
+
+  test('英文：同一批失败按英文说明', () => {
+    setPetLang('en');
+    try {
+      const mode = decidePosition({ cfg, requested: 'main', x: 0.5, y: 0.5, mode: 'teleport' });
+      assert.equal(mode.ok === false && mode.message, 'mode must be instant / spring / line');
+      const line = decidePosition({ cfg, requested: 'main', x: 0.5, y: 0.5, mode: 'line', duration: -1 });
+      assert.equal(
+        line.ok === false && line.message,
+        'In line mode, duration must be a non-negative finite number (ms)',
+      );
+      const power = decideThrow({ cfg, requested: 'main', angle: 90, power: 0 });
+      assert.equal(power.ok === false && power.message, 'power must be a finite number greater than 0');
+      const pet = decideThrow({ cfg, requested: '', angle: 90, power: 1 });
+      assert.equal(pet.ok === false && pet.message, 'pet is required: specify which pet to act on');
+    } finally {
+      resetPetLang();
+    }
   });
 });

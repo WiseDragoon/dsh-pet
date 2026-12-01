@@ -9,10 +9,12 @@ export { ID_FORBIDDEN, isValidPetId, MAX_PET_ID_LENGTH, PET_DISPLAY_SET } from '
 export type { ConfigPaths } from './config/constants.ts';
 export { readUserConfig, userConfigUnparsable } from './config/jsonc.ts';
 export {
+  defaultFileOf,
   findPetInstance,
   flattenPetList,
   migrateUserConfig,
   readAllConfig,
+  readLanguageSetting,
   readPetConfigEntry,
 } from './config/read.ts';
 export { removeRoundsByTs, saveUserConfig, sliceMemoryRounds, syncUserConfigFromDefault } from './config/save.ts';

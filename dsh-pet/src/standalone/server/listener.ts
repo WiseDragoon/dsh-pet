@@ -8,15 +8,23 @@
 import { createRequestSecurity, rejectRequest, secureResponse, type RequestSecurity } from '../request-security.ts';
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
-import { settingsPage, settingsScript, settingsStyle } from '../settings-page.ts';
+import { renderSettingsPage, renderSettingsScript, settingsStyle } from '../settings-page.ts';
 import { readChatPanelScript } from '../chat-panel-asset.ts';
 import { readSettingsIcon } from '../icon.ts';
+import { t } from '../locales/index.ts';
 import { MAX_REQUEST_BYTES, MAX_SETTINGS_BYTES, boundedRequest } from '../request-body.ts';
 import { type StandaloneLogger } from '../context.ts';
 import { DEFAULT_STANDALONE_PORT, PORT_SCAN_LIMIT } from './options.ts';
 import type { StandaloneServer, StandaloneServerOptions } from './options.ts';
 import { balanceHandler, modelsHandler, settingsHandler, testHandler } from './handlers.ts';
 import { fail, matches, sendAsset, sendIcon, sendJson } from './respond.ts';
+
+/** 设置页的三份文本资源：页面与脚本按请求时的宠物语言现渲染，样式不含文案。 */
+const SETTINGS_ASSETS: Readonly<Record<string, readonly [() => string, string]>> = {
+  '/standalone-ai/': [renderSettingsPage, 'text/html'],
+  '/standalone-ai/settings.js': [renderSettingsScript, 'text/javascript'],
+  '/standalone-ai/settings.css': [() => settingsStyle, 'text/css'],
+};
 
 /** 组装请求分发器：先处理探针、设置页与停机，再交给插件路由。 */
 function dispatch(
@@ -36,7 +44,7 @@ function dispatch(
     }
     if (pathname === '/' || pathname === '/health') {
       if (method !== 'GET' && method !== 'HEAD') {
-        rejectRequest(res, 405, '仅支持 GET');
+        rejectRequest(res, 405, t('http.getOnly'));
         return;
       }
       sendJson(res, 200, options.status?.() ?? { name: 'dsh-pet-standalone' }, true);
@@ -44,7 +52,7 @@ function dispatch(
     }
     if (pathname === '/shutdown') {
       if (method !== 'POST') {
-        rejectRequest(res, 405, '停机请使用 POST');
+        rejectRequest(res, 405, t('http.shutdownPost'));
         return;
       }
       if (shutdownSecurity) {
@@ -54,7 +62,7 @@ function dispatch(
           !/^[A-Za-z0-9_-]{43}$/.test(supplied) ||
           !timingSafeEqual(Buffer.from(supplied), Buffer.from(shutdownSecurity.token))
         ) {
-          rejectRequest(res, 403, '停机需要提供令牌');
+          rejectRequest(res, 403, t('http.shutdownToken'));
           return;
         }
       }
@@ -62,19 +70,14 @@ function dispatch(
       queueMicrotask(() => options.onShutdown?.());
       return;
     }
-    const assets: Record<string, readonly [string, string]> = {
-      '/standalone-ai/': [settingsPage, 'text/html'],
-      '/standalone-ai/settings.js': [settingsScript, 'text/javascript'],
-      '/standalone-ai/settings.css': [settingsStyle, 'text/css'],
-    };
     if (pathname === '/standalone-ai/icon.png') {
       if (method !== 'GET' && method !== 'HEAD') {
-        rejectRequest(res, 405, '仅支持 GET');
+        rejectRequest(res, 405, t('http.getOnly'));
         return;
       }
       const icon = readSettingsIcon();
       if (!icon) {
-        rejectRequest(res, 404, '图标缺失');
+        rejectRequest(res, 404, t('http.iconMissing'));
         return;
       }
       sendIcon(res, icon);
@@ -82,25 +85,25 @@ function dispatch(
     }
     if (pathname === '/standalone-ai/chat-panel.js') {
       if (method !== 'GET' && method !== 'HEAD') {
-        rejectRequest(res, 405, '仅支持 GET');
+        rejectRequest(res, 405, t('http.getOnly'));
         return;
       }
       // 构建产物随包发布；缺失只可能是没跑 bundle，明确回 404 而不是给空脚本。
       const chatPanel = readChatPanelScript();
       if (chatPanel === undefined) {
-        rejectRequest(res, 404, '对话面板脚本缺失，请重新构建（npm run bundle）');
+        rejectRequest(res, 404, t('http.chatPanelMissing'));
         return;
       }
       sendAsset(res, chatPanel, 'text/javascript');
       return;
     }
-    const asset = assets[pathname];
+    const asset = SETTINGS_ASSETS[pathname];
     if (asset) {
       if (method !== 'GET' && method !== 'HEAD') {
-        rejectRequest(res, 405, '仅支持 GET');
+        rejectRequest(res, 405, t('http.getOnly'));
         return;
       }
-      sendAsset(res, asset[0], asset[1]);
+      sendAsset(res, asset[0](), asset[1]);
       return;
     }
     if (pathname === '/standalone-ai/settings') {
@@ -122,9 +125,7 @@ function dispatch(
     const route = options.routes.find((candidate) => matches(candidate, pathname));
     if (!route) {
       res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
-      res.end(
-        `dsh-pet-standalone: 没有匹配的路由（已注册：${options.routes.map((item) => item.path).join(', ') || '无'}）`,
-      );
+      res.end(t('http.noRoute', { routes: options.routes.map((item) => item.path).join(', ') || t('http.noRoutes') }));
       return;
     }
     try {
@@ -152,7 +153,7 @@ export function createRequestListener(
     try {
       pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
     } catch {
-      rejectRequest(res, 400, '请求地址无效');
+      rejectRequest(res, 400, t('http.badUrl'));
       return;
     }
     secureResponse(res, pathname);

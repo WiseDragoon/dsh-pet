@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
+import { resetPetLang, setPetLang } from '../../shared/lang.ts';
 import {
   listSpeechCatalog,
   registerSpeechProvider,
@@ -94,4 +95,17 @@ test('非法定义一律抛 TypeError，且不留下半条登记', () => {
   assert.throws(() => registerSpeechProvider({ ...provider('Edge') }), TypeError, 'id 不是 kebab-case');
   assert.throws(() => registerSpeechProvider({ ...provider('demo'), transcribe: undefined } as never), TypeError);
   assert.deepEqual(listSpeechCatalog(), { providers: [] }, '失败的定义不该留下任何一条');
+});
+
+test('重复注册的错误说明：中文逐字不变，英文按当前语言', () => {
+  registerSpeechProvider(provider('dup'));
+  assert.throws(() => registerSpeechProvider(provider('dup')), { message: '识别 provider id 已被注册: dup' });
+  setPetLang('en');
+  try {
+    assert.throws(() => registerSpeechProvider(provider('dup')), {
+      message: 'Speech recognition provider id is already registered: dup',
+    });
+  } finally {
+    resetPetLang();
+  }
 });

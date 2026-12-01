@@ -3,13 +3,15 @@
  *  - user 历史消息超过 30 分钟阈值 → 正文前带 `[月日 时:分]`；
  *  - assistant 历史消息不带：模型会照抄自己那侧的格式，前缀只标在 user 上；
  *  - 阈值内（连续闲聊）不带；本轮用户输入永远不带。
+ *  - 英文：前缀用英文月份缩写（`[Oct 31 22:53]`），配图指令是英文但照写 `[图:ID]` 机器标记，失败说明是英文。
  *
  * 用假 ctx.llm.stream 拦住完整请求参数（不联网），断言的是真实 payload 而不是格式化函数的返回值。
  * 跑法：node --experimental-strip-types --test src/host/chat-history-stamp.test.ts
  */
-import { test, describe } from 'node:test';
+import { afterEach, test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import { generateChat } from './chat.ts';
 
 const PROVIDER = { provider: 'current', model: 'main-model' };
@@ -92,5 +94,42 @@ describe('generateChat —— 历史消息的时间前缀', () => {
       textOf(sent, 0).startsWith(`[${year - 1}年12月31日 23:59] 新年快乐`),
       `实际：${JSON.stringify(textOf(sent, 0))}`,
     );
+  });
+});
+
+describe('generateChat —— 英文', () => {
+  afterEach(() => resetPetLang());
+
+  test('隔了两天的 user 消息 → 前缀用英文月份缩写', async () => {
+    setPetLang('en');
+    const oldTs = Date.now() - 50 * 60 * 60 * 1000;
+    const sent = await send([
+      { role: 'user', content: 'Good night', ts: oldTs },
+      { role: 'assistant', content: 'Sweet dreams~', ts: oldTs },
+    ]);
+    assert.match(textOf(sent, 0), /^\[[A-Z][a-z]{2} \d{1,2} \d{2}:\d{2}\] Good night$/);
+  });
+
+  test('配图指令是英文，清单用半角冒号，并要求照写 [图:ID] 机器标记', async () => {
+    setPetLang('en');
+    const { ctx, options } = fakeCtx();
+    const pool = [{ name: '可爱', desc: 'Standard cute pose' }];
+    const result = await generateChat({ ctx, system: 'persona', history: [], userText: 'Hi!', pool });
+    assert.equal(result.ok, true);
+    const text = textOf(options[0] ?? {}, 0);
+    assert.ok(text.startsWith('Hi!\n\n[Meme] '), text);
+    assert.ok(text.includes('\n- 可爱: Standard cute pose\n'), text);
+    assert.ok(text.includes('[图:ID]'), text);
+  });
+
+  test('没有可用模型：失败说明是英文', async () => {
+    setPetLang('en');
+    const ctx = { agentDefaultModel: { currentSelection: () => ({ provider: '', model: '' }) } };
+    const result = await generateChat({ ctx, system: 'persona', history: [], userText: 'Hi!' });
+    assert.deepEqual(result, {
+      ok: false,
+      reason: 'provider-missing',
+      message: 'No model is configured for the current chat',
+    });
   });
 });

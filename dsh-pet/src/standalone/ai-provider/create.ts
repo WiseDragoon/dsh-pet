@@ -7,7 +7,8 @@
  */
 import { type StandaloneLogger } from '../context.ts';
 import { createAiConfig, type StandaloneAiSettings, type StandaloneAiPublicSettings } from '../ai-config.ts';
-import { BUILTIN_SERVICES, CUSTOM_SERVICE, builtinService, sameEndpoint } from '../services.ts';
+import { t } from '../locales/index.ts';
+import { BUILTIN_SERVICES, CUSTOM_SERVICE, builtinService, sameEndpoint, serviceLabel } from '../services.ts';
 import type {
   AiRuntime,
   AiStore,
@@ -24,19 +25,29 @@ import { testAiConnection } from './test-connection.ts';
 /**
  * 设置页需要的服务商目录：与后端名录同源，前端不再抄一份地址。
  * 自定义排第一且没有地址——它的 profile 永远是用户自己填的那份。
+ * 显示名按当前语言现取，所以每次读设置都重新组一份。
  */
-const SERVICE_CATALOG = [
-  { id: CUSTOM_SERVICE, label: '自定义', keyName: 'CUSTOM_API_KEY' as const, protocol: 'openai-compatible' as const },
-  ...BUILTIN_SERVICES,
-];
+function serviceCatalog() {
+  return [
+    {
+      id: CUSTOM_SERVICE,
+      label: serviceLabel(CUSTOM_SERVICE),
+      keyName: 'CUSTOM_API_KEY' as const,
+      protocol: 'openai-compatible' as const,
+    },
+    ...BUILTIN_SERVICES.map((def) => ({ ...def, label: serviceLabel(def.id) })),
+  ];
+}
 
 /**
  * 把服务商目录附在设置视图上。
  * @param settings - 脱敏设置。
- * @returns 设置 + 目录；目录是静态数据，不含任何密钥。
+ * @returns 设置 + 目录；目录只有名录数据与按当前语言取的显示名，不含任何密钥。
  */
-function withCatalog<T extends StandaloneAiPublicSettings>(settings: T): T & { services: typeof SERVICE_CATALOG } {
-  return { ...settings, services: SERVICE_CATALOG };
+function withCatalog<T extends StandaloneAiPublicSettings>(
+  settings: T,
+): T & { services: ReturnType<typeof serviceCatalog> } {
+  return { ...settings, services: serviceCatalog() };
 }
 
 /**
@@ -133,11 +144,11 @@ export function createStandaloneAi(
     deepseekKey: () => store.current().deepseekApiKey,
     testConnection: (input) =>
       runtime.disposed
-        ? Promise.resolve({ ok: false, message: '服务已关闭' })
+        ? Promise.resolve({ ok: false, message: t('ai.disposed') })
         : testAiConnection(runtime.fetcher, store.current(), input),
     discoverModels: (input) =>
       runtime.disposed
-        ? Promise.resolve({ ok: false, code: 'input', message: '服务已关闭' })
+        ? Promise.resolve({ ok: false, code: 'input', message: t('ai.disposed') })
         : discoverModels(runtime.fetcher, store.current(), {
             ...input,
             modelsUrl: discoveryUrl(store.current(), input),

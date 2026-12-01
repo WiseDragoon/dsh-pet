@@ -1,5 +1,5 @@
 /**
- * 对话面板字典的契约测试：8 种语言键集一致、每条非空、英文回退基准存在。
+ * 对话面板字典的契约测试：8 种语言键集一致、每条非空、英文回退基准存在、拉丁 / 西里尔字母语言没有漏翻的汉字。
  *
  * 只钉结构，不钉具体文案——翻译措辞会变，键集与完整性不会。
  * 跑法：node --experimental-strip-types --test src/client/chat/locales/index.test.ts
@@ -40,6 +40,16 @@ describe('对话面板字典 —— 键集与完整性', () => {
       const expected = placeholders(value);
       for (const [id, dict] of Object.entries(dicts)) {
         assert.deepEqual(placeholders(dict[key as keyof typeof dict]), expected, `${id}.${key} 的占位符应与 zh 一致`);
+      }
+    }
+  });
+
+  test('拉丁 / 西里尔字母语言里没有汉字 → 没有漏翻（中文与日语本来就写汉字）', () => {
+    const cjk = /[\u4e00-\u9fff]/;
+    for (const [id, dict] of Object.entries(dicts)) {
+      if (id === 'zh' || id === 'ja') continue;
+      for (const [key, value] of Object.entries(dict)) {
+        assert.ok(!cjk.test(value), `${id}.${key} 里还有中文没翻：${value}`);
       }
     }
   });

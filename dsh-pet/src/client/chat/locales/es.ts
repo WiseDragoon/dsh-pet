@@ -8,6 +8,7 @@ export const es: Record<Key, string> = {
   tabGuide: 'Habla con todas las mascotas de escritorio; haz clic en una pestaña para cambiar',
   loading: 'Cargando…',
   emptyNoPet: 'No hay mascotas con las que hablar',
+  petNameFallback: 'Mascota',
   emptyNoChat: 'Aún no hay conversaciones',
   older: 'Cargar anteriores',
   olderEnd: 'Has llegado al principio',

@@ -3,9 +3,11 @@
  *
  * 只回答“大致在哪个城市”，不承诺精确：同一 IP 两家库可能给出不同城市，实测出现过
  * 「ip-api 说南昌、ipwho.is 说鹰潭」。缓存 6 小时且并发单飞；查不到返回 null，调用方不得编造城市。
+ * 地名语言跟随宠物语言（ip-api 按 lang 参数给中文或英文），缓存与单飞都按语言分开。
  * 失败不抛也不记日志：说不说、怎么说由调用方决定。
  * @module dsh-pet/src/host/ip-city
  */
+import { getPetLang, type PetLang } from '../shared/lang.ts';
 import { fetchJson } from './fetch-json.ts';
 
 /** 一次定位可注入的依赖（测试用）。 */
@@ -22,7 +24,7 @@ export interface LocateCityDeps {
 
 /** 定位结果：只有 IP 库给出的大致位置。 */
 export interface CityLocation {
-  /** 城市名；ip-api 给中文，ipwho.is 给英文。 */
+  /** 城市名；ip-api 按宠物语言给中文或英文，ipwho.is 一律英文。 */
   readonly city: string;
   /** 一级行政区（省 / 州）；两家都可能给空串。 */
   readonly region: string;
@@ -33,17 +35,20 @@ export interface CityLocation {
 /** 缓存有效期（ms）：IP 与城市的对应关系变得很慢。 */
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
-/** 首选端点：免费、免 key、中文地名；代价是只能走明文 HTTP。 */
-const IP_API_URL = 'http://ip-api.com/json/?lang=zh-CN&fields=status,city,regionName,country';
+/** 首选端点：免费、免 key、地名语言可选；代价是只能走明文 HTTP。 */
+const IP_API_URL = 'http://ip-api.com/json/?fields=status,city,regionName,country&lang=';
+
+/** 宠物语言 → ip-api 的 lang 参数。 */
+const IP_API_LANG: Readonly<Record<PetLang, string>> = { zh: 'zh-CN', en: 'en' };
 
 /** 兜底端点：HTTPS、免 key，城市为英文。 */
 const IP_WHO_URL = 'https://ipwho.is/';
 
-/** 最近一次成功结果；进程内单条，键就是“这台机器当前出口”。 */
-let cached: { readonly value: CityLocation; readonly at: number } | null = null;
+/** 最近一次成功结果；进程内单条，键是“这台机器当前出口 + 查询时的语言”。 */
+let cached: { readonly lang: PetLang; readonly value: CityLocation; readonly at: number } | null = null;
 
-/** 进行中的请求；并发调用共享它，避免同时打两个端点。 */
-let inFlight: Promise<CityLocation | null> | null = null;
+/** 进行中的请求；同语言的并发调用共享它，避免同时打两个端点。 */
+let inFlight: { readonly lang: PetLang; readonly pending: Promise<CityLocation | null> } | null = null;
 
 /** 清空缓存与进行中的请求。 @internal 仅测试使用。 */
 export function resetCityCache(): void {
@@ -59,28 +64,35 @@ export function resetCityCache(): void {
  */
 export async function locateCity(deps: LocateCityDeps = {}): Promise<CityLocation | null> {
   const now = deps.now ?? Date.now;
-  if (deps.force !== true && cached !== null && now() - cached.at < CACHE_TTL_MS) return cached.value;
-  if (inFlight !== null) return inFlight;
-  const pending = locateFresh(deps).finally(() => {
-    inFlight = null;
+  const lang = getPetLang();
+  if (deps.force !== true && cached !== null && cached.lang === lang && now() - cached.at < CACHE_TTL_MS) {
+    return cached.value;
+  }
+  if (inFlight !== null && inFlight.lang === lang) return inFlight.pending;
+  const pending = locateFresh(lang, deps).finally(() => {
+    if (inFlight?.pending === pending) inFlight = null;
   });
-  inFlight = pending;
+  inFlight = { lang, pending };
   return pending;
 }
 
 /** 依次问两个端点，任一成功即写缓存。 */
-async function locateFresh(deps: LocateCityDeps): Promise<CityLocation | null> {
+async function locateFresh(lang: PetLang, deps: LocateCityDeps): Promise<CityLocation | null> {
   const now = deps.now ?? Date.now;
-  const value = (await askIpApi(deps)) ?? (await askIpWho(deps));
-  if (value !== null) cached = { value, at: now() };
+  const value = (await askIpApi(lang, deps)) ?? (await askIpWho(deps));
+  if (value !== null) cached = { lang, value, at: now() };
   return value;
 }
 
 /** ip-api.com：`status` 不是 success 视作没查到。 */
-async function askIpApi(deps: LocateCityDeps): Promise<CityLocation | null> {
+async function askIpApi(lang: PetLang, deps: LocateCityDeps): Promise<CityLocation | null> {
   try {
     const body = recordOf(
-      await fetchJson(IP_API_URL, { label: 'ip-api', fetchImpl: deps.fetchImpl, sleep: deps.sleep }),
+      await fetchJson(IP_API_URL + IP_API_LANG[lang], {
+        label: 'ip-api',
+        fetchImpl: deps.fetchImpl,
+        sleep: deps.sleep,
+      }),
     );
     if (body === undefined || body.status !== 'success') return null;
     const city = textOf(body.city);

@@ -11,6 +11,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import { actionInstruction, chatActionNames, extractChatAction } from './chat-action.ts';
 
 /** 与 assets/config.jsonc 同形状的最小动画配置：categories 之外还有各种不该进名单的池 */
@@ -142,5 +143,28 @@ describe('extractChatAction —— 动作标记的采纳与剥离', () => {
     const r = extractChatAction('好的\n[动作:优雅女仆舞]', []);
     assert.equal(r.action, undefined);
     assert.equal(r.text, '好的');
+  });
+});
+
+describe('actionInstruction / extractChatAction —— 英文', () => {
+  test('英文指令仍要求固定标记 [动作:NAME]，动作名原样列出', () => {
+    setPetLang('en');
+    try {
+      const text = actionInstruction(['优雅女仆舞']);
+      assert.ok(text.startsWith('\n\n[Action] '), text);
+      assert.ok(text.includes('\n- 优雅女仆舞\n'), '动作名是素材 id，不翻译');
+      assert.ok(text.includes('[动作:NAME]'), '标记名两种语言都照写');
+      assert.ok(text.includes('leave the tag out entirely'), '不强选');
+    } finally {
+      resetPetLang();
+    }
+  });
+
+  test('解析兜底：模型把标记名写成英文 [action:…] 也照样剥掉并采纳', () => {
+    assert.deepEqual(extractChatAction('Sure!\n[Action: 优雅女仆舞]', ['优雅女仆舞']), {
+      text: 'Sure!',
+      action: '优雅女仆舞',
+    });
+    assert.deepEqual(extractChatAction('Hi [action:unknown]', ['优雅女仆舞']), { text: 'Hi' });
   });
 });

@@ -6,6 +6,7 @@
  * 缺令牌时只提示、不发任何请求——本页所有写操作都依赖那次运行有效的凭证。
  * @module dsh-pet/src/standalone/settings-page/script/boot
  */
+import { jsText } from '../translate.ts';
 
 /** 生成启动片段。 */
 export function bootScript(): string {
@@ -18,7 +19,7 @@ function mountProtocolSelect() {
   if (!host) return;
   protocolSelect = createSelect(
     [
-      { value: 'openai-compatible', label: 'OpenAI 兼容' },
+      { value: 'openai-compatible', label: ${jsText('ai.protocolOpenai')} },
       { value: 'anthropic', label: 'Anthropic' },
     ],
     'openai-compatible',
@@ -32,7 +33,7 @@ function mountServiceSelect() {
   const host = byId('service-host');
   if (!host) return;
   // 选项由 populateAi 读到的服务商目录重填；这里先给一项，避免首帧空白。
-  serviceSelect = createSelect([{ value: 'custom', label: '自定义' }], 'custom', (picked) => {
+  serviceSelect = createSelect([{ value: 'custom', label: ${jsText('ai.custom')} }], 'custom', (picked) => {
     onServicePicked(picked);
   });
   serviceSelect.root.firstElementChild.setAttribute('aria-labelledby', 'service-label');
@@ -103,11 +104,11 @@ async function loadVoiceCatalog() {
 
 async function loadPets() {
   const status = byId('pet-status');
-  setStatus(status, '正在读取本机配置…');
+  setStatus(status, ${jsText('pets.loading')});
   try {
     const config = await callApi('GET', '/config');
     const meta = await callApi('GET', '/config/meta').catch(() => null);
-    if (!config || config.ok === false || !config.main) throw new Error('读取配置失败：宿主没有返回可用的配置。');
+    if (!config || config.ok === false || !config.main) throw new Error(${jsText('pets.loadFailed')});
     state.meta = meta;
     initDrafts(config);
     renderPetsPanel();
@@ -123,7 +124,7 @@ async function loadAi() {
   try {
     populateAi(await aiRequest('GET'));
     byId('save').disabled = false;
-    setStatus(status, '设置只在本机保存。');
+    setStatus(status, ${jsText('ai.localOnly')});
   } catch (error) {
     setStatus(status, (error && error.message) || String(error), 'error');
   }

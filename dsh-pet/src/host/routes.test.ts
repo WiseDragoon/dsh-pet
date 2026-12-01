@@ -219,6 +219,7 @@ describe('/state + /balance —— 轮询统一状态与余额动作端点', () 
       'config',
       'env',
       'focusSession',
+      'locale',
       'menu',
       'notify',
       'workStatus',
@@ -226,6 +227,9 @@ describe('/state + /balance —— 轮询统一状态与余额动作端点', () 
     assert.equal(body.sections.balance.counter, 0, '没人写过时 counter=0（前端首拉当基线）');
     assert.equal(body.sections.balance.data, null);
     assert.equal(body.sections.config.data, null, '配置变更信号也没人写过（counter=0 / data=null）');
+    // 语言是装配时就解析好的状态：首拉即可拿到，各端不必等一次变更才知道用哪种语言
+    const locale = body.sections.locale.data as { lang?: unknown } | null;
+    assert.ok(locale !== null && (locale.lang === 'zh' || locale.lang === 'en'), '启动时宿主已解析一次语言');
     assert.deepEqual(body.pets, {});
   });
 

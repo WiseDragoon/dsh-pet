@@ -152,6 +152,7 @@ describe('插件宿主半边在独立模式下跑起来了', () => {
       'config',
       'env',
       'focusSession',
+      'locale',
       'menu',
       'notify',
       'workStatus',
@@ -159,6 +160,7 @@ describe('插件宿主半边在独立模式下跑起来了', () => {
     assert.equal(body.sections.balance?.counter, 0);
     assert.equal(body.sections.balance?.data, null);
     assert.equal(body.sections.config?.counter, 0, '配置变更信号也没人写过');
+    assert.notEqual(body.sections.locale?.data, null, 'apply 时就解析出了宠物语言，独立模式也发布');
     assert.deepEqual(body.pets, {});
   });
 

@@ -9,12 +9,16 @@
  *  - 一天命中多个节日时按 PRIORITY 数组顺序取靠前者：2/14、2/16 除夕、3/3 元宵、4/1、5/4、7/1 暑假、8/19 七夕、
  *    12/31 跨年夜均有用例；农历按 ICU 换算，闰月不误判（2028 闰五月初五非端午）；
  *  - 非法 Date → 空串（绝不产出「NaN年NaN月」）；日期用 `new Date(y, m, d, h, min)` 本地时间构造，断言不随运行机器时区变化。
+ *  - 英文（setPetLang('en')）：英文日期写法、时段与星期、中国节日的英文名、「城市, 省」地点与英文天气措辞；
+ *    zh / en 模板的占位符逐键一致。
  *  - ICU 降级分支未覆盖（需替换全局 Intl，会干扰其它用例）；跑法：node --experimental-strip-types --test src/host/time-context.test.ts
  */
-import { test, describe } from 'node:test';
+import { afterEach, test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { dayKindOf, historyStampOf, timeContextOf, timeSlotOf, type TimeSlot } from './time-context.ts';
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
+import { dayKindOf, festivalOf, historyStampOf, timeContextOf, timeSlotOf, type TimeSlot } from './time-context.ts';
+import { en as textEn, zh as textZh } from './time-context/locales/index.ts';
 
 /** 0–23 点逐时期望时段（改划分口径时必须同步这里，否则测试红） */
 const EXPECTED_BY_HOUR: TimeSlot[] = [
@@ -413,5 +417,84 @@ describe('timeContextOf —— 环境行（城市与天气）', () => {
 
   test('非法 Date 且给了 env：仍返回空串', () => {
     assert.equal(timeContextOf(new Date('nope'), { city: '南昌市' }), '');
+  });
+});
+
+/** 模板里的占位符名（排序后比较）。 */
+function placeholdersOf(template: string): string[] {
+  return [...template.matchAll(/\{(\w+)\}/g)].map((match) => match[1] ?? '').sort();
+}
+
+describe('英文 —— setPetLang(en) 后的时间背景', () => {
+  afterEach(() => resetPetLang());
+  /** 2026-11-11 星期三 20:50：工作日 + 晚上，无节日 */
+  const EVENING = new Date(2026, 10, 11, 20, 50);
+  const WEATHER = { summary: 'Overcast', temperatureC: 13.1, apparentC: 12.9, humidityPercent: 84, windKph: 2 };
+
+  test('整行：英文日期写法 + 时段 + 工作日，句尾引导语同样克制', () => {
+    setPetLang('en');
+    assert.equal(
+      timeContextOf(new Date(2026, 4, 12, 15, 4)),
+      "Right now: it is Tuesday, May 12, 2026, 15:04 (afternoon, weekday). This is only background: no need to announce the time, and don't bring up holidays in every line — most of the time just talk normally, and mention them only when it truly fits.",
+    );
+  });
+
+  test('时段与工作日 / 周末返回英文', () => {
+    setPetLang('en');
+    assert.equal(timeSlotOf(0), 'small hours');
+    assert.equal(timeSlotOf(12), 'midday');
+    assert.equal(timeSlotOf(23), 'late night');
+    assert.equal(dayKindOf(0), 'weekend');
+    assert.equal(dayKindOf(3), 'weekday');
+  });
+
+  test('节日用英文名：中秋、春节当天的口语名、国庆假期中、寒假首日、端午、清明', () => {
+    setPetLang('en');
+    assert.ok(timeContextOf(new Date(2026, 8, 25, 10, 0)).includes('; today is the Mid-Autumn Festival.'));
+    assert.equal(festivalOf(new Date(2026, 1, 17, 10, 0)), 'today is the first day of Chinese New Year');
+    assert.equal(festivalOf(new Date(2026, 9, 5, 10, 0)), "it's still the holiday for National Day");
+    assert.equal(festivalOf(new Date(2026, 9, 7, 10, 0)), "it's the last day of the holiday for National Day");
+    assert.equal(festivalOf(new Date(2026, 0, 20, 10, 0)), 'winter break starts today');
+    assert.equal(festivalOf(new Date(2026, 5, 19, 12, 0)), 'today is the Dragon Boat Festival');
+    assert.equal(festivalOf(new Date(2026, 3, 3, 10, 0)), 'tomorrow is Qingming (Tomb-Sweeping Day)');
+  });
+
+  test('地点按「城市, 省」写，天气用英文措辞，句尾提到天气', () => {
+    setPetLang('en');
+    const text = timeContextOf(EVENING, { region: 'Jiangxi', city: 'Nanchang', weather: WEATHER });
+    assert.ok(
+      text.startsWith(
+        'Right now: you are in Nanchang, Jiangxi (a rough guess from the network, may be off); it is Wednesday, November 11, 2026, 20:50 (evening, weekday)',
+      ),
+      `实际：${text}`,
+    );
+    assert.ok(text.includes('; weather outside: Overcast, 13.1°C (feels like 12.9°C), humidity 84%, wind 2 km/h.'));
+    assert.ok(text.includes("don't bring up holidays or the weather in every line"));
+  });
+
+  test('汉字地名照样连写；没有天气时交代「别编」', () => {
+    setPetLang('en');
+    const text = timeContextOf(EVENING, { region: '江西省', city: '南昌市' });
+    assert.ok(text.startsWith('Right now: you are in 江西省南昌市 ('), `实际：${text}`);
+    assert.ok(text.includes("; the weather outside couldn't be fetched this time"), `实际：${text}`);
+  });
+
+  test('historyStampOf：英文月份缩写，跨年带年份', () => {
+    setPetLang('en');
+    assert.equal(historyStampOf(new Date(2026, 9, 31, 22, 53).getTime(), new Date(2026, 10, 2)), 'Oct 31 22:53');
+    assert.equal(historyStampOf(new Date(2025, 11, 31, 23, 59).getTime(), new Date(2026, 0, 1)), 'Dec 31, 2025 23:59');
+  });
+
+  test('非法 Date 在英文下同样返回空串', () => {
+    setPetLang('en');
+    assert.equal(timeContextOf(new Date('nope')), '');
+    assert.equal(festivalOf(new Date('nope')), '');
+  });
+
+  test('zh / en 每条模板的占位符相同（漏一个就会把信息吞掉）', () => {
+    for (const [key, template] of Object.entries(textZh.phrases)) {
+      const english = textEn.phrases[key as keyof typeof textZh.phrases];
+      assert.deepEqual(placeholdersOf(english), placeholdersOf(template), key);
+    }
   });
 });

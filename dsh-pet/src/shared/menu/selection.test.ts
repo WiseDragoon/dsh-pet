@@ -1,7 +1,8 @@
 /** 设置页菜单行模型的契约测试：摊开、折回、两段拆分、勾选挪位、段内重排。 */
-import { describe, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../lang.ts';
 import { MENU_ORDER } from './catalog.ts';
 import { menuSelectionConfig, menuSelectionRows, moveShownMenuRow, setMenuRowOn, splitMenuRows } from './selection.ts';
 
@@ -89,5 +90,29 @@ describe('moveShownMenuRow —— 段内重排', () => {
   test('源与目标相同时原样返回', () => {
     const rows = menuSelectionRows(undefined);
     assert.deepEqual(moveShownMenuRow(rows, 'chat', 'chat'), rows);
+  });
+});
+
+describe('menuSelectionRows —— 行文案的语言', () => {
+  afterEach(() => resetPetLang());
+
+  test('建行时按当前语言取文案：中文与英文各一套，id 不变', () => {
+    const zh = menuSelectionRows(['reload', 'chat']).slice(0, 2);
+    assert.deepEqual(
+      zh.map((row) => [row.id, row.label]),
+      [
+        ['reload', '重载配置'],
+        ['chat', '对话'],
+      ],
+    );
+    setPetLang('en');
+    const en = menuSelectionRows(['reload', 'chat']).slice(0, 2);
+    assert.deepEqual(
+      en.map((row) => [row.id, row.label]),
+      [
+        ['reload', 'Reload config'],
+        ['chat', 'Chat'],
+      ],
+    );
   });
 });

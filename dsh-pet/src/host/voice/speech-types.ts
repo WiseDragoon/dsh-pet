@@ -4,6 +4,8 @@
  * @module dsh-pet/src/host/voice/speech-types
  */
 
+import { providerText } from '../locales/index.ts';
+
 /** 一次识别请求；字段在入口已校验。 */
 export interface SpeechInput {
   /** 完整 WAV：16kHz / 单声道 / PCM16。 */
@@ -62,21 +64,23 @@ function isFilledString(value: unknown): value is string {
  * @throws {TypeError} 任一字段缺失、类型不符或 id 形态非法时。
  */
 export function validateSpeechProvider(def: unknown): asserts def is SpeechProvider {
-  if (!def || typeof def !== 'object') throw new TypeError('语音识别 provider 定义必须是对象');
+  if (!def || typeof def !== 'object') throw new TypeError(providerText('speech.notObject'));
   const provider = def as Record<string, unknown>;
 
   if (typeof provider.id !== 'string' || !PROVIDER_ID_PATTERN.test(provider.id)) {
-    throw new TypeError(`provider id 必须是小写 kebab-case，收到 ${JSON.stringify(provider.id)}`);
+    // String() 包一层：JSON.stringify(undefined) 不是字符串，模板里要照旧显示成 undefined
+    throw new TypeError(providerText('provider.idInvalid', { got: String(JSON.stringify(provider.id)) }));
   }
+  const id = provider.id;
   if (!isFilledString(provider.name)) {
-    throw new TypeError(`provider ${provider.id} 的 name 必须是非空字符串`);
+    throw new TypeError(providerText('provider.nameInvalid', { id }));
   }
   if (typeof provider.transcribe !== 'function') {
-    throw new TypeError(`provider ${provider.id} 的 transcribe 必须是函数`);
+    throw new TypeError(providerText('speech.transcribeInvalid', { id }));
   }
 
   const timeoutMs = provider.timeoutMs;
   if (timeoutMs !== undefined && (typeof timeoutMs !== 'number' || !Number.isFinite(timeoutMs) || timeoutMs <= 0)) {
-    throw new TypeError(`provider ${provider.id} 的 timeoutMs 必须是正有限数，收到 ${JSON.stringify(timeoutMs)}`);
+    throw new TypeError(providerText('provider.timeoutInvalid', { id, got: String(JSON.stringify(timeoutMs)) }));
   }
 }

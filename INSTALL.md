@@ -1,5 +1,7 @@
 # 安装（dsh-pet）
 
+**中文** | [English](INSTALL.en.md)
+
 > 返回 [README](README.md)
 
 装法取决于你在用哪个 DSH：**桌面应用**用应用内「插件管理」，**`dsh web`** 用命令行，改用源码安装则先 clone 再构建。几条路最终都是把插件装进 profile 的 `node_modules`，效果一样；区别只是入口。

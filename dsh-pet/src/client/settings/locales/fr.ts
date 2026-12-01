@@ -16,6 +16,9 @@ export const fr: Record<Key, string> = {
   avatarChange: 'Changer',
   avatarUploading: 'Envoi…',
   avatarUploaded: 'Avatar mis à jour',
+  avatarUploadFailed: "Échec de l'envoi",
+  avatarUploadFailedHttp: "Échec de l'envoi (HTTP {status})",
+  avatarResizeUnsupported: 'Ce navigateur ne peut pas redimensionner cette image',
   petCardHint:
     'Réglages par compagnon : nom / taille / affichage / coin / décalages / les quatre interrupteurs de fonctionnalités. Cliquez sur « Enregistrer » en bas pour appliquer immédiatement.',
   globalTitle: 'Interrupteurs globaux',
@@ -117,6 +120,7 @@ export const fr: Record<Key, string> = {
   logFile: 'Fichier journal (pour le dépannage ; peut être vidé)',
   logFileNote:
     "L'application de bureau n'a pas de console : tous les journaux d'exécution du plugin (démarrage, plantages / redémarrages des compagnons, erreurs et avertissements) sont écrits dans ce seul fichier — joignez-le à vos rapports de problème. Limité à 1 Mo ; une fois plein, seuls les 512 Ko les plus récents sont conservés.",
+  labelValue: '{label} : {value}',
   saved: 'Enregistré — les compagnons sont à jour immédiatement.',
   loadError: 'Échec du chargement de la configuration',
   saveError:
@@ -136,6 +140,7 @@ export const fr: Record<Key, string> = {
     "« {entry} » n'a plus que ce compagnon — le supprimer ferait disparaître tout le type. Pour le retirer complètement, supprimez les fichiers du pack.",
   savePartial:
     "Compagnons principaux enregistrés, mais {names} n'ont pas pu être écrits : vérifiez que la configuration du pack est valide et que le dossier est accessible en écriture.",
+  listSeparator: ', ',
   notifyToggle: 'Notifications système',
   notifyToggleHint:
     "Notifications du système d'exploitation (en bas à droite du bureau) pour la fin d'une conversation, les échecs, les demandes de permission et les questions. Par défaut, uniquement lorsque cette fenêtre n'a pas le focus.",
@@ -184,6 +189,7 @@ export const fr: Record<Key, string> = {
   voiceNameLabel: 'Voix',
   voiceNameHint:
     "Quelle voix lit le texte. Les voix viennent de l'implémentation de synthèse ; d'autres apparaissent avec une autre implémentation.",
+  voiceTagged: '{name} ({tag})',
   memoryTitle: 'Mémoire à long terme',
   memoryHint:
     'Quelle implémentation de mémoire traite les conversations. L’adresse et le jeton ci-dessous appartiennent à PowerContext et sont masqués pour les autres.',
@@ -213,6 +219,13 @@ export const fr: Record<Key, string> = {
   menuReset: 'Rétablir',
   menuDesktop: 'Bureau',
   menuGrip: 'Glisser pour réordonner',
+  languageTitle: 'Langue',
+  languageHint:
+    'Langue dans laquelle le compagnon parle et affiche du texte : menus, bulles, notifications, panneau des tâches, fenêtres du bureau, cette section des réglages et le panneau de discussion du compagnon. « Suivre DSH » reprend la langue réglée dans DSH (toute langue autre que le chinois donne l’anglais) ; choisir le chinois ou l’anglais cesse de suivre DSH. Enregistré avec « Enregistrer ».',
+  languageLabel: 'Langue du compagnon',
+  'language.auto': 'Suivre DSH',
+  'language.zh': '中文',
+  'language.en': 'English',
   environmentTitle: 'Environnement et localisation',
   environmentHint: 'Quelle ville sert à la météo. Les modifications sont écrites avec « Enregistrer ».',
   environmentCityLabel: 'Ville',
@@ -311,6 +324,8 @@ export const fr: Record<Key, string> = {
   invalidChatImageLimit: "Vérifiez la limite d'images de discussion : il faut un nombre ≥ 0 (0 = aucune limite).",
   notifyTest: 'Tester la notification',
   notifyTestOk: 'Notification de test envoyée — regardez en bas à droite de votre bureau.',
+  notifyTestTitle: 'Notification de test',
+  notifyTestBody: '[dsh-pet] Les notifications système sont prêtes.',
   notifyDenyUnsupported:
     "Les notifications système ne sont pas prises en charge dans cet environnement (pas d'API Notification).",
   notifyDenyBlocked: "L'autorisation de notification est bloquée par le navigateur.",

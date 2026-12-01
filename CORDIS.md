@@ -1,5 +1,7 @@
 # dsh-pet 对外 Cordis 服务
 
+**中文** | [English](CORDIS.en.md)
+
 同名服务 `petApi7340` 在两半各有一份，分属不同容器（宿主进程 / DSH web 页面），互不可见。
 
 本文是**完整契约**（参数、返回字段、边界与示例）；只要成员的一句话预览，见 [`CORDIS-API.md`](CORDIS-API.md)。

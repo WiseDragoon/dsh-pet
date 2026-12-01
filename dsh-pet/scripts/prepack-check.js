@@ -157,6 +157,25 @@ const characterFile = 'assets/main-character.png';
 if (Array.isArray(pkg.files) && pkg.files.includes(characterFile)) ok(`files includes ${characterFile}`);
 else fail(`package.json files must include ${characterFile} (character reference would not ship)`);
 
+// 英文孪生配置与插件管理页的中英文案：同属「白名单漏一项就静默退回中文」，逐项断言。
+for (const entry of ['assets/config.en.jsonc', 'locale']) {
+  if (Array.isArray(pkg.files) && pkg.files.includes(entry)) ok(`files includes ${entry}`);
+  else fail(`package.json files must include ${entry} (English resources would not ship)`);
+}
+if (pkg.exports?.['./locale/*.json'] === './locale/*.json') ok('exports ./locale/*.json');
+else fail('package.json exports must map ./locale/*.json (Plugin Manager reads titles from it)');
+for (const language of ['zh', 'en']) {
+  try {
+    const meta = JSON.parse(readFileSync(join(ROOT, 'locale', `${language}.json`), 'utf8')).meta;
+    if (meta?.title && meta?.description) ok(`locale/${language}.json has meta.title + meta.description`);
+    else fail(`locale/${language}.json must have non-empty meta.title and meta.description`);
+  } catch (e) {
+    fail(`locale/${language}.json unreadable: ${e.message}`);
+  }
+}
+if (existsSync(join(ROOT, 'assets', 'config.en.jsonc'))) ok('assets/config.en.jsonc present');
+else fail('assets/config.en.jsonc missing (English default config)');
+
 // 估算将进包的总大小：跳过 node_modules、.git、脚本、母版目录与 preview，
 // 另不计 sourcemap 与 npm pack 遗留的 tarball。
 let total = 0;

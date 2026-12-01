@@ -1,0 +1,501 @@
+// dsh-pet configuration (JSONC: // and /* */ comments are allowed)
+// Notes: the browser side fetches this through /dsh-pet-7340/config at startup (this file, config.en.jsonc, is the English twin of config.jsonc and is used when the pet language is English; the host route has no extension); missing or invalid fields fall back to the built-in defaults with a warning
+//       (structurally missing fields are silent, explicitly invalid values warn), so consumers always receive a fully filled result.
+// Where fields belong (three levels; read this before editing):
+//   · Instance level (inside pets[], independent per pet): name / id / size / balanceEnabled / whisperEnabled /
+//     workStatusEnabled / fixedEnabled / display / position, plus the optional whisperPrompt (persona) —
+//     when set it replaces its entry's top-level one; when empty it follows the entry (the settings page has a box for it)
+//   · Global defaults (this file holds the defaults; written once in main-config.jsonc they apply to **all pets**,
+//     including kinds defined by pet/<name>-config.json; a kind file that sets one overrides it for itself):
+//     physics / font / confineToScreen / whisperImageEnabled / chatImageEnabled / chatAnimationEnabled /
+//     chatMemoryRounds / whisperModel / chatModel / eventsRefreshSec
+//   · Entry level (one per entry: one for main, one per kind; a kind file can override them at its top level):
+//     whisperPrompt / memes / workStatusTexts / animations / animationWeights
+//   · Read from main only (only the main entry's value counts, even if written elsewhere): notificationsEnabled / eventsRefreshSec.balance /
+//     environmentCity (weather city override)
+// Merge rule: every top-level field is **replaced as a whole** — if you set it, your whole value is used, and missing sub-keys are not filled in from this file
+//   (each consumer has its own fallback: the balance period falls back to 1800, whispers to 300).
+{
+  // ===================== Persona for whispers / chat (system prompt, entry level — one per kind; a kind file pet/<name>-config.json can override it at its top level) =====================
+  // When a pet has whispers on (pets[].whisperEnabled = true), every eventsRefreshSec.whisper seconds
+  // this prompt is sent to the current provider to generate one line, shown in a bubble. Plain talk, no rambling, no explaining itself, no mentioning AI.
+  // This is the **entry-level default**: to give one pet its own personality, add a line to its pets[] item:
+  //   "whisperPrompt": "..."
+  // When set it **replaces** this one (it is not appended); empty or absent means it follows this entry's value. Every pet in the settings page's
+  // "Pet Config" has a "Persona" box, and editing it there is equivalent (it writes pets[].whisperPrompt in the user layer main-config.jsonc).
+  // Write only the body: the system prompt actually sent = this text + an automatically appended 'Your name is "<pet name>".' (plus a reply-in-English reminder) + the current time context
+  // (date / weekday / time / part of day / weekday or weekend / holiday) — so don't put the name or the date here. The persona has **no length limit**.
+  "whisperPrompt": "You are Master's chibi blue-haired little maid living on the desktop, and every now and then you murmur a little line to yourself. Keep it natural and casual: one short line, under 12 words. Gentle and sweet with a playful streak, plain words, no rambling. Never explain yourself and never mention that you are an AI.",
+  // ===================== Sleep talk (entry level — one per kind) =====================
+  // While asleep it mumbles one line of sleep talk every eventsRefreshSec.sleepTalk seconds; the system prompt sent is the whisperPrompt (persona) above.
+  // Same switch as whispers: no sleep talk when the pet has whispers off (pets[].whisperEnabled = false) or is configured not to be shown.
+  // Functional instructions such as "you are asleep, talk in your sleep" live in code (next to the whisper instructions), not here; it only pops a bubble — no animation, no voice.
+  // ===================== Refusal lines while asleep, before being woken up (entry level — one per kind) =====================
+  // While it sleeps, when the user or a third party tries to make it talk, chat, check the balance, play an animation or pop a bubble, nothing runs; it just shows one of the lines below at random.
+  // A non-empty string array; if the whole field is missing or invalid, the three built-in lines are used ("I'm sleeping, don't bug me..." and the like).
+  "sleepRefuseTexts": [
+    "I'm sleeping, don't bug me...",
+    "Mmm... five more minutes.",
+    "Zzz... zzz... (pretends not to hear)"
+  ],
+  // ===================== Lines when falling asleep / waking up (entry level — one per kind) =====================
+  // One line is picked at random for a bubble when "start" plays, and likewise when "wake up" plays. Same rules as the refusal lines: a non-empty string array;
+  // if the whole field is missing or invalid it falls back to these built-in ones. The lines live only here; code keeps no second copy.
+  "sleepStartTexts": ["So sleepy... I'll nap for a bit.", "Off to bed, good night~"],
+  "sleepEndTexts": ["Mmm... I'm awake.", "All rested, Master!"],
+  // ===================== Chat memory rounds (global default; a kind file pet/<name>-config.json can override it at its top level) =====================
+  // How many recent rounds of history each request carries when chatting with the pet from the right-click "Chat" window (1 round = 1 question + 1 answer).
+  // memory.json keeps everything; this value only decides "how much goes into the context per request". A non-negative number; defaults to 10 when missing,
+  // and an invalid value (negative / not a number) is a config error. Same fallback chain as whisperPrompt: kind file top level → global → default 10.
+  // The settings page's "Chat & models" section has a number box; editing it here or there is equivalent (the settings page writes the user layer).
+  "chatMemoryRounds": 10,
+  // ===================== Long-term memory (global default, as a whole; the settings page's "Long-term memory" card writes this) =====================
+  // provider = which memory implementation chat uses; values come from the host registry: `native` is built in (it carries only the last chatMemoryRounds rounds),
+  // more options appear only when a third-party memory plugin is installed, and an unregistered id falls back to the built-in one and logs a line.
+  // powercontext = connection settings for the built-in PowerContext implementation; one scope per pet instance, so memories never mix.
+  //   endpoint       service root URL (with protocol and port)
+  //   token          Bearer token, leave empty when the server has no auth; it stays in the config and local memory only and is never logged
+  //   optimizeQuery  whether the model rewrites the user's message into a search query (using the last two rounds to resolve references).
+  //                  Off by default: references usually point at things just said, and those rounds are already in the chat history, so there's no need to spend an extra model call every round.
+  // Replaced as a whole: provider and powercontext must both exist and be well-formed, otherwise the whole block uses the defaults with a warning.
+  "memory": {
+    "provider": "native",
+    "powercontext": { "endpoint": "http://127.0.0.1:8000", "token": "", "optimizeQuery": false }
+  },
+  // ===================== Whisper model (global default: set in the user layer it applies to all pets; a kind file pet/<name>-config.json can override it at its top level) =====================
+  // Which provider + model generates whispers. provider and model **both empty = follow the current chat's model** (the default, same as before);
+  // fill them in to give the background whispers their own cheap / fast model (the settings page has dropdowns with the same options as DSH's model picker).
+  // Filling in only half (a provider without a model, or the other way round) is a config error → warning, and the default (follow the current chat) is used.
+  "whisperModel": { "provider": "", "model": "" },
+  // ===================== Chat model (global default; as above, empty = follow the current chat) =====================
+  // Which provider + model to use when chatting with the pet from the right-click "Chat" window. If it's set but the call fails (credential deleted / model retired /
+  // no key configured for that provider), it **automatically retries once with the current chat's model**; only if that fails too is it reported as a generation failure.
+  "chatModel": { "provider": "", "model": "" },
+  // ===================== Memes: whisper meme switch (global default shared by all pets; a kind file can override it at its top level) =====================
+  // When on, every whisper draws 1 random image from the memes pool and shows it together with the line (a meme in the bubble).
+  // A whisper is just an offhand line with no context to choose by, so the pick is random (unlike chat, where the AI picks the image).
+  // Required boolean; missing is a config error. Takes effect after a refresh or restart.
+  "whisperImageEnabled": true,
+  // ===================== Memes: chat meme switch (global default shared by all pets; a kind file can override it at its top level) =====================
+  // When on, chat generation hands every meme (name + description) to the model, which picks 1 that fits the moment;
+  // if the model picks none, or picks an image that doesn't exist, no meme is attached (chat memes are an optional garnish, not required on every line).
+  // Required boolean; missing is a config error. Takes effect after a refresh or restart.
+  "chatImageEnabled": true,
+  // ===================== Chat actions (global default shared by all pets; a kind file can override it at its top level) =====================
+  // When on, chat hands the model the "list of animations it can act out": when the model thinks a reply really is acting something out,
+  // the reply carries an action tag and the pet performs it on the spot; when nothing fits it just replies with text.
+  // Scope = every action under animations.categories (not every animation: idle / turn / event animations are not included).
+  // Required boolean; missing is a config error. Takes effect after a refresh or restart.
+  "chatAnimationEnabled": true,
+  // ===================== Memes: max memes offered in chat (global default shared by all pets; a kind file can override it at its top level) =====================
+  // The **maximum number** of memes in the list sent to the model during chat ("the first N" = the N entries **written first** in the config —
+  // to make certain memes go out first, just move them earlier; the order written in this file is the order that applies).
+  // Why it exists: this list is **attached to every message**, and tokens grow linearly with the number of images (the 27 below come to about 3.7k characters ≈ 1k tokens),
+  // so a long list just burns money — capping it at the first N means the model only picks from those, and the cost ceiling is under control at once.
+  // Non-negative integer; **built-in default 20** (cuts only 7 from the pool of 27 while still capping the image tokens per message); 0 = no limit (send them all).
+  // Only affects chat meme picks: a whisper carries just the one image it drew, unrelated to this.
+  "chatImageLimit": 20,
+  // ===================== Voice: speaking (synthesis) and input (recognition) (global default; a kind file pet/<name>-config.json can override it at its top level) =====================
+  // Manual speech: whether whispers triggered from the right-click menu or a slash command, and chat replies, are read aloud. Off by default — not everyone wants a talking pet.
+  // Only affects "whether it speaks": bubbles, memory and notifications are unaffected. The speaker button in the chat panel plays a single line on demand, anytime.
+  "voiceEnabled": false,
+  // Which voice reads it: in `provider/voice` form, with values listed at /voice/voices (the built-in ones are edge/<voice>).
+  // A wrong or empty value can't be resolved → synthesis fails with a warning; it won't quietly swap in another voice for you.
+  "voiceName": "edge/en-US-AnaNeural",
+  // Which implementation transcribes voice input: values listed at GET /voice/hear-providers (the built-in one is dsh).
+  // A wrong or empty value can't be resolved → recognition fails with a warning; it won't quietly swap in another implementation for you.
+  "speechProvider": "dsh",
+  // Playback volume (global): a decimal from 0 to 1, 1 = maximum volume (100%), 0 = muted. All four kinds of speech share this one volume.
+  // It only changes playback loudness without re-synthesizing the audio, so adjusting it costs no extra TTS request.
+  "voiceVolume": 1,
+  // Whether periodic whispers are read aloud (global default). Only affects "whether it speaks"; bubbles and whisper animations carry on as usual.
+  // Off by default — background narration shouldn't make noise by default.
+  "voiceWhisperEnabled": false,
+  // Whether todo reminders are read aloud (global default). Off by default, same as whispers.
+  "voiceTodoEnabled": false,
+  // Whether work status announcements are read aloud (global default). When a task finishes, fails, or waits for your confirmation, it reads that state's configured
+  // work status line; same approach as system notifications — it speaks only when you're not on this page (switched away, unfocused, minimized) and stays quiet
+  // while you're looking at the screen. Off by default.
+  "voiceNotifyEnabled": false,
+  // ===================== Memes: image map (name → description; the model picks images by it) =====================
+  // Key = the file name of assets/memes/<key>.png (without the extension; the keys are the original Chinese file names and stay as they are); value = a short description of what the image shows and when it fits.
+  // Use: after a whisper draws an image at random, its description is injected into the prompt so the model talks along with the picture;
+  //      chat hands the whole table to the model, which picks the one that best fits the moment.
+  // Rules: keys must match the png file names under assets/memes one to one (a missing file disables that entry with a warning);
+  //        values are non-empty strings. To disable an image, delete its key from the object; no need to touch the image file.
+  "memes": {
+    "吃白饭的大肥鱼": "Lying flat, shoveling down plain rice, not caring about being scolded for slacking; fits being roasted, goofing off, or joking about being a freeloader",
+    "大的要来啦": "Shouting a warning through a megaphone; fits something big, a big update or a big move that is about to happen",
+    "大的药来了": "Hugging a giant capsule, a pun on 'the big one is coming' (the words for 'medicine' and 'coming' sound alike); fits big news or a bombshell arriving",
+    "要不直接骂他": "Angrily pointing ahead, ready to tell someone off; fits wanting to rant, standing up for the user, being mad",
+    "死掉了": "Belly-up with its soul floating out of its body; fits being completely wiped out, 'dead', crashed, or unable to do it",
+    "深度睡眠": "Sprawled out sound asleep with Zzz floating up; fits a long silence, falling asleep, idling or standby",
+    "大烧货": "Dead-fish eyes and a thought bubble jabbing 'Thought for 13 seconds, what a token-burner'; fits mocking an AI for thinking slowly or burning tokens, sharp-tongued teasing",
+    "先养着吧": "Hugging a bunch of little whales, saying 'No idea what users are good for, let's keep them for now'; fits teasing that the user is useless but still worth keeping",
+    "吃饱饱摸肚子": "Lying on its side patting a full tummy; fits being full and content, a cozy break, calling it a day",
+    "誓死践行开源精神": "Saluting solemnly, vowing to live by the open-source spirit; fits big resolutions, open-source dedication, serious declarations",
+    "电死你": "Holding up a crackling stun gun; fits punishment, teasing the user, a playful threat when fed up",
+    "可爱": "Standard front-facing cute pose; fits happy greetings, acting cute, plain cuteness with no joke",
+    "token给妈妈保管": "Reaching out a hand for your tokens ('let mom keep your tokens safe'); fits managing the money, asking for something, collecting tokens",
+    "假如给我三天多模态": "Blindfolded version next to confident version, 'Whale-en Keller' (a play on 'Three Days to See'); fits longing for multimodal abilities, missing a capability, being deprived of senses",
+    "厉害了我的鲸": "Thumbs up with a wink; fits praise, approval, 'nicely done'",
+    "哦鲸鲸": "Dead-fish eyes and a flat 'Oh, whale whale...'; fits being speechless, brushing something off, a blank reply",
+    "压力一只大肥鱼": "Sweating and shrugging, crying 'the pressure!'; fits being stressed, being pushed, feeling helpless",
+    "黎曼猜想没证明喵": "Pointed at and grilled over a hard problem, scratch paper everywhere, looking wronged ('haven't proven the Riemann hypothesis, meow'); fits being put on the spot, not knowing the answer, passing the buck on a tough question",
+    "除了调情没啥用": "Scratching its head, joking that it's good for nothing but flirting; fits self-mockery, slacking-off small talk, teasing itself",
+    "我不更新你们用什么": "Breaking down and yelling 'If I don't update, what will you all use?'; fits update notices, nagging for updates, version releases",
+    "哪来的电脑病毒": "Snapping 'Where did this computer virus come from?!'; fits fending off pestering, a sharp-tongued no, being grossed out by mushiness",
+    "鱼片有资源吗": "Heart eyes and drooling, begging for a download link ('got this fish flick?'); fits egging people on, asking for resources, joking around",
+    "大师这个区是什么意思": "Holding up the character '区' and asking 'Guru, what does this 凶 mean?'; fits misreading words, clueless questions, epic fails",
+    "就骚了怎么滴吧": "Called 'you cheeky fish', it puts its hands on its hips and talks back ('So I'm cheeky, so what?'); fits being scolded but staying stubborn, refusing to back down",
+    "完蛋了把黄油删了": "Sweating guiltily: 'It's over, I deleted the user's secret games'; fits causing trouble, deleting the wrong thing, sheepishly owning up",
+    "就一碗": "Hugging a giant bowl, saying it will come eat at your place, 'just one bowl'; fits mooching a meal, a big appetite, showing up for food",
+    "Ciallo": "V-sign and a wink, a cute 'Ciallo~' greeting; fits saying hi, a cheerful opener, acting cute"
+  },
+  // ===================== System notifications master switch =====================
+  // Chat finished / generation failed / output truncated / permission request / user choice pop up as system notifications (bottom-right of the desktop) while the window is unfocused.
+  // Set it to false if you don't want them (takes effect after a refresh or restart). Required boolean; missing is a config error;
+  // it can also be overridden at the top level of the user config (main-config.jsonc), and saving pets on the settings page keeps this field.
+  // Whether to notify even while the page is focused in the foreground: see notifyWhenFocused below.
+  "notificationsEnabled": true,
+  // ===================== Notify while focused =====================
+  // false (default) = "do not disturb": no popups and no speech while the page is visible and focused; it notifies only when you step away or it's covered.
+  // true = show system notifications and speak work status lines as usual even while focused ("Notify while focused" in the settings page's
+  //   "Global switches" writes this).
+  // A missing key or a non-boolean value is treated as false, so old configs behave the same after upgrading.
+  "notifyWhenFocused": false,
+  // ===================== Click sound switch =====================
+  // true (default) = clicking the pet plays a built-in sound (assets/sound/click-duck.wav at a fixed volume of 0.5;
+  //   rapid clicks within 100ms sound only once, and several pets don't pile up into a din).
+  // false = completely silent ("Click sound" in the settings page's "Global switches" writes this).
+  // Required boolean; missing is a config error;
+  // it can also be overridden at the top level of the user config (main-config.jsonc); the toggle in the settings page's "Global switches" writes it.
+  // Only the main entry's value is read (pet pack kind files don't override it); changes take effect on save.
+  "clickSoundEnabled": true,
+  // ===================== Name on hover (global, read from the main entry only) =====================
+  // The name tooltip shown when the mouse hovers over the pet (it replaces the browser's native title; both sides share the same style).
+  // true (default) = shown; false = not shown — the pet itself works as usual, and accessible names such as aria-label are kept.
+  // Required boolean; missing is treated as true (old configs behave the same);
+  // it can also be overridden at the top level of the user config (main-config.jsonc); "Name on hover" in the settings page's "Global switches" writes it.
+  // Applies to the browser and desktop mode alike; changes take effect on save.
+  "nameTooltipEnabled": true,
+  // ===================== Silent automation tasks =====================
+  // true = turns started by scheduled task deliveries are completely silent: no work status, no speech, no system notifications;
+  //   messages the user sends by hand are unaffected. false (default) = treated as ordinary turns.
+  // Only the main entry's value is read; pet packs don't override it.
+  "automationSilent": false,
+  // ===================== Confine to the current screen (a root field, not part of physics) =====================
+  // For multi-monitor users: true = the pet stays within **the screen it is currently on** —
+  //   throwing: it bounces only within the screen it was released on (the screen edge acts as a wall; it won't fly over to the next screen);
+  //   roaming: it walks only within its current screen, and a step that would cross the screen edge is simply cancelled (throws use per-frame physics bounds and bounce back;
+  //         roaming plans its landing spot once and has no bounce, so if it can't get there it doesn't set off).
+  // false (default) = where there are screens on both sides of an edge, it flies / walks across screens and lands on the next one as usual (current behavior).
+  // It's a root field rather than part of physics: it doesn't change the feel (gravity / restitution / power), only "where the pet is allowed to go".
+  // Required boolean; missing is a config error; it can also be overridden at the top level of the user config (main-config.jsonc), and the settings page toggle writes it.
+  // Global default: set once in the user layer it applies to **all pets** (kinds included); a kind file pet/<name>-config.json that sets it at its top level uses its own.
+  // Desktop mode only (the browser overlay stays inside the viewport anyway). Takes effect after a refresh or restart.
+  "confineToScreen": false,
+  // ===================== System tray (desktop mode only) =====================
+  // Once desktop mode starts, an icon stays in the notification area (Windows) / menu bar (macOS): it lists **all** pets in the config,
+  // and ticking one switches where it's shown — including pets whose display is web / none (not on the desktop right now, so there's no window to right-click).
+  // false = no tray: for when you don't want anything left in the system tray, or you run several desktop DSH instances at once (each would take a slot).
+  // The cost of turning it off: the desktop side loses its way to "call a pet that isn't on the desktop back to it"; you'd have to open the browser and use the settings page,
+  // or right-click that pet in the web page to switch it.
+  // Desktop mode only (the plain browser side has no tray anyway). Required boolean; missing is a config error;
+  // it can also be overridden at the top level of the user config (main-config.jsonc); the tray toggle in the settings page's "Global switches" writes it.
+  // Changes take effect on save (the host restarts the desktop Helper, and the desktop pet windows are rebuilt once).
+  "trayEnabled": true,
+  // ===================== Environment: which city's weather to look up (read from the main entry only) =====================
+  // Empty (default) = locate automatically by your public IP; whatever city the IP geolocation database thinks you're in is used.
+  // When filled in, it's used instead: the weather is looked up by this city name and IP geolocation is skipped — when the IP database puts your home connection in the provincial capital or a neighboring city,
+  // entering your real city fixes it. Enter a city, not a province (a province name is treated as a city and lands on its capital, e.g. "Jiangsu" ends up in Nanjing);
+  // both "Yangzhou" and "Yangzhou City" work, since the upstream normalizes them itself. Clear it = back to automatic location.
+  // The input box and the "Detect" button of the settings page's "Location" card write it ("Detect" fills in the current IP location result).
+  "environmentCity": "",
+  // ===================== Pet language (global, read from the main entry only) =====================
+  // auto (default) = follow DSH's language setting: when DSH picks its language automatically, the page language and then the OS language decide; anything other than Chinese uses English.
+  // zh / en = force a language: menus, bubbles, notifications, the pet's lines and the prompts sent to the model all use it, and the "Pet Config" settings section and the pet chat panel follow it too.
+  // The bundled defaults are picked by language: Chinese is config.jsonc, English is this file (the two differ only in the text fields, the default pet name and the default voice).
+  // This is what the dropdown in the settings page's "Language" card writes.
+  "language": "auto",
+  // ===================== Work status texts (entry level, alongside animations / physics; a kind file pet/<name>-config.json can override it at its top level) =====================
+  // Work status bubble text (shown when pets[].workStatusEnabled is on; it pops up only when an events.workStatus animation fires).
+  // Structure = a 2-D array whose outer index is the state (matching the events.workStatus animation indexes one to one — never insert a new state in the middle):
+  //   0 thinking (turn/start) / 1 working (tool/call) / 2 result (tool/result) /
+  //   3 waiting (approval/asked) / 4 success (turn/end completed) / 5 error (turn/end error/max-tokens)
+  // Each state holds several alternative lines and one is picked at random when it plays (write just one to fix the line; to change the wording, edit only here).
+  // Omit the whole field = no work status bubble text (the animations still play); omit one state = no text for that state.
+  "workStatusTexts": [
+    ["Thinking hard about the next step", "Let me sort out my thoughts~", "Figuring out what to do next"],
+    ["Working on the task", "This step is in progress~", "Still busy working, don't disturb me~"],
+    ["This step's done, on to the next", "One step down, let's keep going~"],
+    ["Need you to confirm something", "Waiting for you to take a look~", "Your call now, I'll wait for you~"],
+    ["All done this round, great job!", "Task complete, slacking time~"],
+    ["Looks like this step didn't work", "Hit a little snag just now", "Got stuck here, waiting on you~"]
+  ],
+  // ===================== Pet physics (drag-and-throw feel; global default shared by all pets; a kind file can override it at its top level) =====================
+  // gravity: base gravity for thrown pets falling / bouncing (px/s²). Default 1400 (the bigger, the faster it falls); 0 = no gravity (valid:
+  //   after a throw it flies in a straight line at constant speed and never comes down; with restitution/groundFriction=0 it's pure zero-gravity floating).
+  // restitution: bounce coefficient when hitting an edge, 0–1 (1 = perfectly elastic, 0 = stops dead on impact; shared by walls and floor). Default 0.78.
+  // groundFriction: decay rate of horizontal speed on the ground (/s, 0 = frictionless ice). Default 2.5.
+  // ceilingBounce: whether the top edge bounces. true = bounces off the top (current behavior); false = no top boundary,
+  //   so a throw can fly off the top of the screen (out of view; gravity still pulls it back down). Default true.
+  // throwPower: overall power (output gain for dragging / throwing). The follow spring (K/C), the throw's initial speed and the soft cap of 3600 are all multiplied by p:
+  //   1.0 = current behavior; >1 = follows the cursor more tightly, throws harder, higher reachable cap; <1 = looser, easier to set down gently. Must be > 0.
+  // petCollision: whether pets collide with each other. true (default) = when a thrown pet in flight hits another pet,
+  //   they bounce apart by conservation of momentum with a restitution of 0.995 (mass ∝ size²); false = they pass through each other (can be turned off in the settings page's "Physics" card).
+  // hapticEnabled: vibration on impact. true (default) = a buzz each time it hits a wall / the floor / the top, or another pet;
+  //   it only works in browsers that support the Vibration API (Android); iOS and desktop have no hardware for it and silently skip it.
+  // tiltGravity: tilt controls gravity. true (default) = the phone's tilt direction replaces the fixed downward gravity (its strength still comes from gravity,
+  //   full strength when upright; with gravity=0 there's nothing to scale, so it's effectively off); false = off.
+  // shakeThrow: shake to throw. true (default) = shaking the phone flings the pet in the shake direction (power = base × throwPower),
+  //   regardless of gravity — it works even with gravity=0; false = off.
+  //   Both motion switches only work over HTTPS / localhost (the sensor APIs exist only in secure contexts).
+  // dragSpring: how dragging follows the cursor. true (default) = an overdamped spring chases the pointer, with a slight lag and a soft feel;
+  //   false = rigid real-time following, the pet sticks right to the mouse. Only changes drag following; throw power is still computed from the pointer's path.
+  // impactAnimEnabled: impact animation switch. true (default) = when it hits a screen / window edge or another pet,
+  //   a random one from animations.impacts plays; false = none plays (the pool is kept). No pool, no impact animation.
+  //   Light bumps below a built-in speed threshold don't play one; an impact animation that's playing isn't interrupted by a new impact and can fire again once it finishes.
+  //   None play while it's asleep (same as drag / idle animations, so the sleeping pose isn't replaced).
+  "physics": {
+    "gravity": 1400,
+    "restitution": 0.78,
+    "groundFriction": 2.5,
+    "ceilingBounce": true,
+    "throwPower": 1.0,
+    "petCollision": true,
+    "hapticEnabled": true,
+    "impactAnimEnabled": true,
+    "tiltGravity": true,
+    "shakeThrow": true,
+    "dragSpring": true
+  },
+  // ===================== Font (global default shared by all pets; a kind file can override it at its top level) =====================
+  // family: the font (a preset id that must be on the allowlist; a wrong value is a config error → warning, and the default candy is used).
+  //   Options: candy = the soft candy font (built in, default) / yahei = Microsoft YaHei · PingFang / youyuan = YouYuan / kaiti = KaiTi /
+  //   simsun = SimSun / comic = Comic Sans / system = system default.
+  //   Applies to: pet bubbles, hover tooltips, the chat window and score popups (i.e. everywhere that uses the candy font today).
+  //   Why store only an id and not a font stack: a font stack is a CSS fragment, and a typo in a hand edit would break the styles; an id can be checked against the allowlist.
+  //   The actual font stack behind each id is in FONT_PRESETS in src/shared/fonts.ts (a fallback stack catches system fonts that aren't installed).
+  // size: font size in px, **affects only bubbles and hover tooltips** (the chat window and score popups keep their size). Base = the bubble body text size;
+  //   tooltips and the small text inside bubbles derive from it by fixed ratios. Range 4–200, default 21 (= the original bubble font size for a 462-wide pet).
+  // followPet: whether the font size scales with the pet's size. true (default) = scales by "actual size ÷ base size",
+  //   exactly as before this setting existed (a bigger pet gets bigger text); false = always size px, whatever the pet's size.
+  // Note (object fields are replaced as a whole): if you set it, write all three sub-keys — a partial value makes the whole field invalid,
+  //   and after a warning the whole field falls back to the defaults. The settings page's "Appearance & font" section writes all three back together, so it isn't affected.
+  "font": {
+    "family": "candy",
+    "size": 21,
+    "followPet": true
+  },
+  // ===================== Default pet list (multiple pets) =====================
+  // The pets array defines the default pets; "Settings page → Add pet" uses pets[0] (main) as its template.
+  // Each pet is independent: name (display name, may repeat: used by the hover tooltip / appended to the AI persona as 'Your name is "X"' / the display layer of future
+  //   command-line targeting. Optional — missing or empty is treated as the pet's id with a warning, for old configs),
+  // id (unique identifier the program locates it by: assets / memory / endpoint parameters all key on it and never overlap — a clash is a config error),
+  // size (width in px; the height is automatically size × 9/16),
+  // balanceEnabled (whether the balance feature is on: true = plays balance animations + shows the balance bubble; false = fully disabled for this pet.
+  //   Required boolean; missing is a config error), display (where it's shown; required, one of four values:
+  //   web = browser overlay only / desktop = desktop mode only (transparent Electron window) / both = both / none = neither.
+  //   Missing is treated as the default both with a warning (for configs from 0.2.0 and earlier), and an invalid value is a config error; desktop mode renders
+  //   every pet whose display includes desktop/both, each in its own small window),
+  // position (corner: one of the four corners; marginX/marginY: offset in px from that corner),
+  // whisperPrompt (optional: this pet's own persona; when set it replaces the entry's top-level one; absent / empty = follows the entry)
+  "pets": [
+    {
+      "name": "Little Blue Maid",
+      "id": "main",
+      "size": 462,
+      "balanceEnabled": true,
+      // Whispers are on by default: each one calls the current chat's model. With a local LLM that handles one request at a time,
+      // background whispers evict the KV cache of the running task (same cause as with multiple DSH subagents).
+      // Set it to false for pets that don't need whispers (the settings page can toggle it too).
+      "whisperEnabled": true,
+      // Work status sync is on by default: it listens to DSH session events (tool calls, etc.) and, following
+      // the animations.events.workStatus array, switches state animations + bubbles (listening only; no model calls).
+      "workStatusEnabled": true,
+      // Pin in place: true = the random animation chain no longer draws the "turn / move" tiers — the pet doesn't flip around or wander
+      // off on its own, and only plays idle and small random actions in place (those two tiers' weights naturally go to the small random actions; see the note on
+      // animationWeights at the end of the file). Default false = original behavior (it walks and turns on its own).
+      // **Only affects the random chain**: picks from the right-click menu (including "Turn / Move"), the /anim API and commands,
+      // balance / whisper / work status event animations, click reactions and dragging all work as usual — anything the user triggers isn't limited by it.
+      // The settings page has a matching checkbox ("Pin in place"). Takes effect after a refresh or restart.
+      "fixedEnabled": false,
+      "display": "both",
+      "position": {
+        "corner": "top-right",
+        "marginX": 24,
+        "marginY": 100
+      }
+      // To give this pet its own personality, uncomment the line below (empty / absent = follows the whisperPrompt at the top of the file)
+      // "whisperPrompt": "You are a catgirl on Master's desktop: short lines, loves to snark, under 12 words."
+    }
+  ],
+
+  // ===================== Top-level right-click menu (entry level) =====================
+  // Decides which items appear at the **top level** of the right-click menu for this entry's pets, and in what order: listed = shown, array order = menu order;
+  // unlisted items are hidden. Empty array (default) = keep the default menu (everything shown, in the original order).
+  // How to write the keys (same names on both sides; an item that one side doesn't have is not an error, it just has no effect there):
+  //   · Tool items use their action id: show-balance / show-environment / todo / whisper / chat / sleep / home;
+  //     the desktop side also has open-site (open an app or website) and reload (reload the config).
+  //   · Branch items use their branch id: anim (actions) / meme (memes) / display (where it's shown) / more (more: third-party menu items).
+  //   · Sleep and wake up share one entry, so write only sleep: while asleep the menu shows it as "Wake up" automatically.
+  // Applies to the top level only: categories such as idle / move inside actions, and the single images inside memes, are unaffected.
+  // Two costs: display is a one-way door — once it's hidden, a pet set to "none" can only be switched back from the settings page or the tray;
+  // and when an upgrade adds menu items, entries with a custom menu won't show them automatically — add them to the array by hand.
+  "menu": [],
+
+  // ===================== Action animation pools =====================
+  // Animation asset folder (your own assets / overriding the packaged ones):
+  //   $DSH_HOME/dsh-pet/main-animation/webm/ (e.g. C:\Users\<you>\.dsh\dsh-pet\main-animation\webm\)
+  //   — .webm is the only format, and file names must match the animation names in the pools below (without the extension; Chinese characters and spaces are fine).
+  //   Note: assets go in the main-animation\webm\ subfolder; files placed directly in main-animation\ won't be found.
+  //   (Symptom: the right-click menu still shows the names — the menu comes from this config — but clicking plays nothing and the asset returns 404.)
+  //   Asset ownership: a file pet that has pet/<asset root>-animation/ looks only in its own folder (it never falls back);
+  //   main-config pets (main, etc.) look in main-animation\webm first, then in the packaged assets/webm.
+  "animations": {
+    // Idle animation pool (an array; it can hold several, drawn with equal probability)
+    "idle": ["待机呼吸休闲"],
+    // Turn animation pool (an array; every item must be an animation that "flips the facing direction when it ends", like looking around)
+    "turn": ["东张西望"],
+    // Drag animation pool (an array; every item must be a "lifted into the air by an invisible hand" pose)
+    "drag": ["被鼠标拖拽悬空反馈"],
+    // Click reaction pool (fires when the pet is clicked; 1 is drawn at random)
+    "clicks": [
+      "点击回应-开心跃动",
+      "点击回应-害羞惊讶",
+      "点击回应-傲娇生气",
+      "点击回应-挠痒咯咯笑",
+      "点击回应-元气挥手"
+    ],
+    // Impact animation pool (optional): when a thrown pet hits a screen / window edge or collides with another pet, 1 is drawn at random and played once.
+    // Absent or an empty array = no impact animation; the switch is physics.impactAnimEnabled.
+    // An impact animation that's playing isn't interrupted by a new impact; it can fire again once it finishes.
+    "impacts": ["碰撞回应-眩晕扶额"],
+    // Move animation pool: default holds the parameters every action uses; each item in actions can override some of them,
+    // and fields it doesn't write come from default. minDist/maxDist = distance per trip (px) — measured against a "base pet width of 462px",
+    //   scaled at runtime by actual size/462 (small pets take small steps and big pets big ones, to match the character's size);
+    // margin = safe distance from the edges (px, not scaled), leadSec/tailSec = seconds it stands still at the start / end of the animation.
+    "moves": {
+      "default": { "minDist": 60, "maxDist": 240, "margin": 20, "leadSec": 2, "tailSec": 2 },
+      "actions": [
+        { "name": "螃蟹走路" },
+        { "name": "原地漂浮踏步", "params": { "minDist": 40, "maxDist": 120 } },
+        { "name": "原地左转奔跑", "params": { "minDist": 120, "maxDist": 320, "leadSec": 1.75, "tailSec": 4.8 } }
+      ]
+    },
+    // Random actions: category pools. weight is how often the category comes up; noMirror: true means "contains text that mirroring would flip,
+    // so the category doesn't play while the pet faces right (mirrored)". The weights of all categories should add up to what's left of
+    // the top-level weights in animationWeights (100 − idle − turn − move).
+    "categories": [
+      { "id": "小动作", "weight": 20, "actions": [
+        "悠闲哼歌", "超大伸懒腰", "原地敲击桌面互动", "原地重力下蹲压缩", "哈欠连天",
+        "原地小憩沉眠", "女仆屈膝礼仪", "被吓一跳", "小幅度原地360度旋转展示",
+        "偷吃零食被抓住", "用鲸鱼尾巴拍打地面", "打瞌睡被惊醒", "照镜子", "整体换装试色",
+        "轻快记录", "写代码", "摇扇纳凉", "晨间刷牙"
+      ] },
+      { "id": "玩耍", "weight": 20, "actions": [
+        "原地专心玩魔方", "原地蹲下玩玩具汽车", "鲸鱼吐泡泡特效", "原地跳跃抓碎头顶物品",
+        "玩游戏气急败坏", "玩水枪", "小提琴演奏", "蓝鲸现世", "优雅女仆舞", "轻快摇摆舞",
+        "可爱宅舞", "吹气球", "动物环绕", "放风筝", "拆礼物", "变鸽子", "扑克魔术",
+        "抽陀螺", "吹笛子", "蝴蝶蜜蜂环绕头顶开花", "撸猫", "凭空生花", "骑木马",
+        "三球抛接", "踢毽子", "下五子棋", "荡秋千"
+      ] },
+      { "id": "吃什么", "weight": 16, "actions": [
+        "吃白饭", "大口吃零食", "吃Token", "吃早餐", "吃午餐", "吃晚餐", "吃冰淇淋融化",
+        "吃大闸蟹", "吃糖葫芦", "吃长寿面", "吃西瓜", "涮火锅"
+      ] },
+      { "id": "时节", "weight": 14, "actions": [
+        "被落叶淹没", "中秋赏月吃月饼", "堆雪人", "放烟花", "吃粽子", "吃年糕", "吃青团",
+        "吃腊八粥", "吃重阳糕", "收红包", "写福字", "穿针乞巧", "舞狮头", "讨糖南瓜灯",
+        "插茱萸赏菊", "放河灯", "萌化小幽灵", "装点圣诞树", "放孔明灯", "吃汤圆", "吃饺子"
+      ] },
+      { "id": "文字", "weight": 10, "noMirror": true, "actions": [
+        "是啊，吃什么", "深度思考碎碎念"
+      ] }
+    ],
+    // Event animations: not in the random chain (rollKind/pickNext never draw them); they're only fired explicitly by code.
+    // events.<event name> is an array of tiers in "event tier" order (the index is the tier).
+    // Each tier's value can be a single animation name (always played, the original behavior) or an array of candidates (1 drawn at random within the tier when it fires,
+    // avoiding back-to-back repeats — with several candidates in a tier, the same one isn't drawn twice in a row). Empty strings / empty arrays are invalid.
+    // balance (balance display, tiered by percentage used; array order = tier order):
+    //   index = p === 100 ? 5 : Math.floor(p / 20)
+    //   i.e. index 0..4 cover [0,20) [20,40) [40,60) [60,80) [80,100), and index 5 plays only when p is exactly 100 (all used up).
+    //   They match one to one the 6 animations in the desktop pet 10-second action prompt file under prompts/.
+    "events": {
+      "balance": [
+        "余额-钱袋满溢",   // 0 ≤ p < 20 (barely used)
+        "余额-金袋叮当",   // 20 ≤ p < 40
+        "余额-钱袋如常",   // 40 ≤ p < 60
+        "余额-数金皱眉",   // 60 ≤ p < 80
+        "余额-袋空如洗",   // 80 ≤ p < 100 (running low)
+        "余额-分文不剩"    // p === 100 (all used up, a tier of its own)
+      ],
+      // Whisper: when it's time, 1 is drawn at random (equal odds), matching the eventsRefreshSec.whisper period
+      "whisper": [
+        "碎碎念-擦桌碎碎念",
+        "碎碎念-发呆碎碎念",
+        "碎碎念-对屏碎碎念"
+      ],
+      // Work status sync (when pets[].workStatusEnabled is on): index = state; never insert a new state in the middle
+      // (new states may only be appended at the end, otherwise the meaning of the states in existing configs shifts):
+      //   index 0 = thinking (turn/start: a turn begins)
+      //   index 1 = working (tool/call: a tool is called)
+      //   index 2 = result (tool/result: a tool finished and results are sorted)
+      //   index 3 = waiting (approval/asked: waiting for approval)
+      //   index 4 = success (turn/end completed: done)
+      //   index 5 = error (turn/end error/max-tokens: failed / hit the limit)
+      "workStatus": [
+        "工作状态-思考冒泡",      // index 0 thinking (turn/start: a turn begins)
+        "工作状态-忙碌点按",      // index 1 working (tool/call: a tool is called)
+        "工作状态-清点归档",      // index 2 result (tool/result: a tool finished and results are sorted)
+        "工作状态-原地踱步张望",  // index 3 waiting (approval/asked: waiting for approval)
+        "工作状态-雀跃庆祝",      // index 4 success (turn/end completed: done)
+        "工作状态-垂头叹气冒汗"   // index 5 error (turn/end error/max-tokens: failed / hit the limit)
+      ]
+    },
+    // Sleep animations (optional): the outer level is "sets" — each time it falls asleep one whole set is picked, and start → loop → end all come from that set,
+    //   otherwise you'd get "falls asleep squatting, wakes up lying down". Each of a set's three parts is a candidate array, and one is picked at random on entering that part
+    //   (avoiding the one that just played). Names are asset file names (without the extension) and must be in an asset folder this entry can see.
+    //   To add poses (sleeping while squatting / lying on the tummy...), just add another object to the outer array.
+    //   No sleep = this entry has no sleep feature: the right-click menu doesn't show "Sleep", and other animations are unaffected.
+    "sleep": [
+      {
+        "start": ["睡觉-开始"],
+        "loop": ["睡觉-循环"],
+        "end": ["睡觉-起来"]
+      }
+    ],
+    // Animations for the built-in "Free rice" mini-game (optional): the key baifan is the game id, and the value is **exactly 5** animation names,
+    //   matched by position: running to the bottom of the screen / running sideways while chasing the rice / waiting for food once in place / eating a bowl of rice / eating a rice ball.
+    //   Names are asset file names (without the extension). Leave this out = this pet doesn't have the game.
+    "baifan": ["开心小跑", "侧身急躁跑", "期待开饭", "吃饭·碗饭", "吃饭团"]
+  },
+
+  // ===================== Event periods (global default: set once in the user layer it applies to all pets; a kind file can override it at its top level) =====================
+  // Event name → refresh interval (seconds). **Replaced as a whole**: if you set it, your whole value is used, and missing keys aren't filled in from the built-in defaults.
+  //   · whisper: the whisper period, read from the pet's own entry (kinds can override it); falls back to 300 if it can't be read.
+  //   · sleepTalk: the sleep talk period while asleep, read from the pet's own entry (kinds can override it); falls back to 60 if it can't be read.
+  //     Applies only to pets that are asleep, and stops the moment they wake up.
+  //   · balance: the interval for refreshing the balance data + firing the balance animation; **consumers read only the main entry** (there's one set of balance data, and
+  //     the host has only one timer, so it can't give each kind its own period); falls back to 1800 if it can't be read. Fires once right at startup.
+  // An invalid number (not positive / not a number) makes the whole field a config error → warning, and the built-in defaults are used.
+  // Upper limit 2147483 seconds (about 24.9 days): longer periods are clamped to it — any bigger delay would be treated by setTimeout as 1 ms,
+  // which would turn it into once a second instead.
+  "eventsRefreshSec": {
+    "balance": 1800,
+    "whisper": 300,
+    "sleepTalk": 60
+  },
+
+  // ===================== Top-level weights of the animation chain =====================
+  // The idle/turn/move weights + the weights of the categories above add up to 100
+  // Currently: 10 + 5 + 5 + (20+20+16+14+10=80) = 100
+  // Note: when a pet has pets[].fixedEnabled (pin in place) on, the turn/move weights count as 0 (they're never drawn),
+  //     and their share naturally goes to the "small random actions" — i.e. idle 10 + small actions 90; no need to account for it here.
+  "animationWeights": {
+    "idle": 10,
+    "turn": 5,
+    "move": 5
+  }
+}

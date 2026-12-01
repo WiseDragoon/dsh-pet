@@ -2,11 +2,21 @@
  * 待办面板的内容与生命周期：取数、提交、删除、忙碌态，以及「点面板外收起」的意图转发。
  * 不负责定位与显隐：面板是气泡槽的一个槽位，位置与谁显示都由槽位决定。
  * 依赖 ./api 的 HTTP、./render 的骨架与 ./styles 的样式；清理只摘自己的节点与监听，不碰容器。
+ * 面板开着时语言变了就整块按新语言重画（订阅随 dispose 摘掉），调用方不必关了再开。
  * @module dsh-pet/src/shared/todo/panel
  */
+import { onPetLangChange } from '../lang.ts';
+import { todoText } from '../locales/index.ts';
 import { TODOS_PATH, addTodo, loadTodos, patchTodo, removeTodo, type TodoResult } from './api.ts';
 import { parseDateTimeLocal } from './format.ts';
-import { createTodoPanelParts, renderTodoList, setTodoBusy, setTodoError, type TodoListHandlers } from './render.ts';
+import {
+  applyTodoPanelText,
+  createTodoPanelParts,
+  renderTodoList,
+  setTodoBusy,
+  setTodoError,
+  type TodoListHandlers,
+} from './render.ts';
 import { injectTodoCss } from './styles.ts';
 import type { TodoItem } from './types.ts';
 
@@ -28,6 +38,9 @@ export interface TodoPanel {
   dispose: () => void;
 }
 
+/** 清单的取数阶段：空态那一行在加载中 / 加载失败时显示的是阶段说明，而不是「还没有待办」。 */
+type LoadPhase = 'loading' | 'failed' | 'ready';
+
 /**
  * 建一个待办面板并开始取数。
  *
@@ -41,12 +54,27 @@ export function createTodoPanel(options: TodoPanelOptions = {}): TodoPanel {
   let disposed = false;
   let busy = false;
   let todos: TodoItem[] = [];
+  let phase: LoadPhase = 'loading';
 
   // 三个函数互相引用（列表回调 → 修改 → 重拉 → 渲染）：mutate / reload 用函数声明提升，
   // 回调里引用它们不会在构造期求值，也就不存在初始化顺序问题。
   const handlers: TodoListHandlers = {
     onToggle: (todo, done) => void mutate(() => patchTodo(todo.id, { done }, baseUrl)),
     onDelete: (todo) => void mutate(() => removeTodo(todo.id, baseUrl)),
+  };
+
+  /** 空态行改写成阶段说明（加载中 / 加载失败）；清单态由 renderTodoList 自己写。 */
+  const showPhase = (): void => {
+    if (phase === 'ready') return;
+    parts.empty.textContent = todoText(phase === 'loading' ? 'panel.loading' : 'panel.loadFailed');
+    parts.empty.hidden = false;
+  };
+
+  /** 按当前语言整块重画：静态文案、清单与空态行（错误行是一次性提示，保留原文）。 */
+  const repaint = (): void => {
+    applyTodoPanelText(parts);
+    renderTodoList(parts, todos, handlers, Date.now());
+    showPhase();
   };
 
   /** 重新拉整张清单：修改一律以宿主返回为准，不在本地猜结果。 */
@@ -56,11 +84,12 @@ export function createTodoPanel(options: TodoPanelOptions = {}): TodoPanel {
     if (!result.ok) {
       setTodoError(parts, result.message);
       // 加载失败时别让空态一直停在「加载中…」。
-      parts.empty.textContent = '清单加载失败，关掉面板再开一次试试';
-      parts.empty.hidden = false;
+      phase = 'failed';
+      showPhase();
       return;
     }
     todos = result.value;
+    phase = 'ready';
     setTodoError(parts, null);
     renderTodoList(parts, todos, handlers, Date.now());
   }
@@ -96,7 +125,7 @@ export function createTodoPanel(options: TodoPanelOptions = {}): TodoPanel {
     parts.duePicker.close();
     // 过去的时刻建出来就是逾期，提醒一上线就会喊，等于让用户先错一次再改。
     if (dueAt !== null && dueAt < Date.now()) {
-      setTodoError(parts, '这个时间已经过去了，换一个吧');
+      setTodoError(parts, todoText('panel.pastDue'));
       return;
     }
     void mutate(async () => {
@@ -127,8 +156,8 @@ export function createTodoPanel(options: TodoPanelOptions = {}): TodoPanel {
   };
   document.addEventListener('mousedown', onDocMouseDown, true);
   parts.closeButton.addEventListener('click', () => options.onClose?.());
-  parts.empty.textContent = '加载中…';
-  parts.empty.hidden = false;
+  const offLang = onPetLangChange(repaint);
+  showPhase();
   // 不自动聚焦输入框：面板挂在宠物头顶，抢走 DSH 输入框的焦点比少一次点击更烦。
   void reload();
 
@@ -139,6 +168,7 @@ export function createTodoPanel(options: TodoPanelOptions = {}): TodoPanel {
       disposed = true;
       // 监听必须摘：不摘的话面板关掉后它还会在每次点击时被判一次，等于永久挂着一个死回调。
       document.removeEventListener('mousedown', onDocMouseDown, true);
+      offLang();
       parts.duePicker.dispose();
       parts.root.remove();
     },

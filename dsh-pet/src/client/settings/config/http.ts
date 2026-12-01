@@ -5,6 +5,7 @@
  * @module dsh-pet/src/client/settings/config/http
  */
 import { ROUTE_PATH } from '../../../shared/constants.ts';
+import type { LanguageSetting } from '../../../shared/lang.ts';
 import type { MemoryConfig } from '../../../shared/memory.ts';
 import type { FontConfig, ModelSelection, Pet, PhysicsParams, Weights } from '../../../shared/types.ts';
 import type { ModelCatalogGroup } from '../picker/index.ts';
@@ -64,6 +65,8 @@ export interface SaveFields {
   memory?: MemoryConfig;
   /** 天气城市覆盖：空串 = 跟随 IP 自动定位，是有效值，所以必填而不是可选（清空必须能写回）。 */
   environmentCity: string;
+  /** 宠物语言：auto 跟随 DSH，zh / en 强制。 */
+  language: LanguageSetting;
   physics: PhysicsParams;
   whisperModel: ModelSelection;
   chatModel: ModelSelection;
@@ -110,6 +113,7 @@ export function buildSaveBody(fields: SaveFields): Record<string, unknown> {
     speechProvider: fields.speechProvider,
     memory: fields.memory,
     environmentCity: fields.environmentCity,
+    language: fields.language,
     physics: fields.physics,
     whisperModel: fields.whisperModel,
     chatModel: fields.chatModel,

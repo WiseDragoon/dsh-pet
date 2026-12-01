@@ -12,6 +12,7 @@ import type { ConfigPaths } from '../config.ts';
 import type { EnvironmentFacts } from '../environment.ts';
 import type { RouteResult } from '../http.ts';
 import type { PetImageRef } from '../image-attachment.ts';
+import type { HostLang } from '../lang.ts';
 import type { LockStore } from '../lock.ts';
 import type { FileLogger } from '../log-file.ts';
 import type { MenuRegistry } from '../menu.ts';
@@ -168,4 +169,6 @@ export interface PetRouteDeps {
   readonly speech: HearService;
   /** 长期记忆实现目录（配置项 `memoryProvider` 的取值来源）。 */
   readonly memory: { list: () => MemoryCatalog };
+  /** 宠物语言解析器：配置改动与页面上报后重新解析，结果经 sections.locale 推给各端。 */
+  readonly lang: HostLang;
 }

@@ -2,13 +2,11 @@
  * 右键菜单：打开/关闭、叶子动作派发，以及菜单里用到的自绘节点渲染。
  *
  * PetSprite 由 sprite.js 定义，本文件只往原型上挂方法，必须在其后加载。
- * 菜单结构与文案来自 shared-core（两端同一份）；这里只决定点下去之后做什么。
+ * 菜单结构与文案来自 shared-core（两端同一份），文案在每次弹菜单时按当前语言现取；
+ * 这里只决定点下去之后做什么。
  * @module dsh-pet/runtime/electron-helper/sprite-menu
  */
 'use strict';
-
-// 菜单首项文案随宿主形态变：桌面应用唤起主窗口，独立模式打开本机 AI 设置页，web 宿主打开站点。
-const OPEN_LABEL = { desktop: '打开软件', standalone: '打开 AI 设置', web: '打开网站' };
 
 /** 睡觉拒绝台词的气泡时长（ms）：比默认 10s 略短，它只是「被打扰了」的一句回绝。 */
 const SLEEP_REFUSE_BUBBLE_MS = 8000;
@@ -21,22 +19,23 @@ Object.assign(PetSprite.prototype, {
     this.stopThrow(); // 菜单弹出前停住飞行中的宠物
     this.stopMove(); // 菜单悬停期间宠物不漫游
     // 桌面专属工具根项 + 共享菜单树（动作 → 分类 → 具体动画）。碎碎念/对话无条件显示：手动触发
-    // 不受 whisperEnabled 限制（该字段只影响自动轮询）。首项文案与去向随宿主形态变，见 OPEN_LABEL。
+    // 不受 whisperEnabled 限制（该字段只影响自动轮询）。首项文案与去向随宿主形态变（打开软件 /
+    // 打开 AI 设置 / 打开网站，文案由 S.openSiteLabel 按形态与语言取），动作名恒为 open-site。
     // 顺序：打开软件 / 余额 / 待办 / 碎碎念 / 对话 / 配图 / 睡觉 → 动作树 → 显示位置 / 重载配置 / 回到初始位置。
     const tools = [
       {
-        label: OPEN_LABEL[OPEN_TARGET],
+        label: S.openSiteLabel(OPEN_TARGET),
         action: 'open-site',
-        hint: OPEN_SHORTCUT_HINT,
+        hint: this.openShortcutHint(),
       },
       // 「查看余额」无条件显示：关了 balanceEnabled 的宠物也能点，手动请求不受开关限制，点了一定给答复。
       { label: S.MENU_LABELS['show-balance'], action: 'show-balance' },
       // 「查询天气」与余额同一类：宿主强制刷新并写 sections.env，气泡由 /state 驱动。
       { label: S.MENU_LABELS['show-environment'], action: 'show-environment' },
       // 「待办事项」是待办面板的唯一入口（单击宠物不再弹面板），排在余额之后。
-      { label: S.MENU_LABELS.todo, action: 'todo', hint: S.TODO_HOTKEY_HINT },
+      { label: S.MENU_LABELS.todo, action: 'todo', hint: S.todoHotkeyHint() },
       { label: S.MENU_LABELS.whisper, action: 'whisper' },
-      { label: S.MENU_LABELS.chat, action: 'chat', hint: S.CHAT_HOTKEY_HINT },
+      { label: S.MENU_LABELS.chat, action: 'chat', hint: S.chatHotkeyHint() },
     ];
     // 「配图」：与浏览器端同一份分支（纳入对话的配图 / 其他），点一张就用它说一句；没有可用图时
     // 返回 null，整项不出现。数据来自拍平层吹入的条目级字段（this.pet.memes / chatImageEnabled /
@@ -45,11 +44,10 @@ Object.assign(PetSprite.prototype, {
     const memeBranch = S.buildMemeBranch(this.pet, (name) => S.memeThumbUrl(BASE, this.pet.assetRoot, name));
     if (memeBranch) tools.push(memeBranch);
     // 睡觉/起来：睡着时这一项是「起来」（点它等于叫醒），醒着时是「睡觉」。两种文案共用一个位置，
-    // 排在「配图」之后、动作树之前（与浏览器端的菜单同一排法）。
+    // 排在「配图」之后、动作树之前（与浏览器端的菜单同一排法，叶子也由同一个 S.sleepMenuLeaf 给）。
     // 该条目没配 animations.sleep 就整项不出现——与配置注释「不写 = 没有睡觉功能」一致。
     if (Array.isArray(this.animations.sleep) && this.animations.sleep.length > 0) {
-      if (this.sleeping) tools.push({ label: '起来', action: 'wake', hint: S.SLEEP_HOTKEY_HINT });
-      else tools.push({ label: '睡觉', action: 'sleep', hint: S.SLEEP_HOTKEY_HINT });
+      tools.push(S.sleepMenuLeaf(this.sleeping));
     }
     // 动作树之后是维护类：显示位置 → 重载配置 → 回到初始位置。
     const tail = [
@@ -256,10 +254,10 @@ Object.assign(PetSprite.prototype, {
   /** 截一帧（主进程取宠物所在屏）；形状与浏览器侧 EncodedImage 一致，拿不到就抛给调用方决定。 */
   async captureEncoded() {
     if (!window.petBridge || typeof window.petBridge.captureScreen !== 'function') {
-      throw new Error('当前环境不支持截屏');
+      throw new Error(S.chatText('capture.unsupported'));
     }
     const shot = await window.petBridge.captureScreen();
-    if (!shot) throw new Error('没有取到屏幕画面');
+    if (!shot) throw new Error(S.chatText('capture.empty'));
     return {
       base64: shot.data,
       mediaType: shot.mediaType,
@@ -277,7 +275,7 @@ Object.assign(PetSprite.prototype, {
     try {
       encoded = await this.captureEncoded();
     } catch (error) {
-      const reason = '截屏失败：' + (error && error.message ? error.message : error);
+      const reason = S.chatText('capture.failed', { message: error && error.message ? error.message : error });
       if (this.chatMount) {
         this.chatMount.flash(reason);
         return;

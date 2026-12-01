@@ -4,6 +4,7 @@
 import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import {
   DEFAULT_MEMORY_TIMEOUT_MS,
   listChatMemoryProviders,
@@ -109,3 +110,38 @@ function rawFacts() {
     pet: { id: 'main', name: '小黑', entry: 'main', display: 'both' },
   };
 }
+
+describe('展示名与校验错误的语言', () => {
+  beforeEach(() => resetChatMemoryProviders());
+
+  test('内置实现的展示名随语言：目录现读', () => {
+    assert.deepEqual(listChatMemoryProviders(), { providers: [{ id: NATIVE_MEMORY_ID, name: '内置记忆' }] });
+    setPetLang('en');
+    try {
+      assert.deepEqual(listChatMemoryProviders(), { providers: [{ id: NATIVE_MEMORY_ID, name: 'Built-in memory' }] });
+    } finally {
+      resetPetLang();
+    }
+  });
+
+  test('注册校验：中文逐字不变，英文按当前语言', () => {
+    assert.throws(() => registerChatMemoryProvider(provider(NATIVE_MEMORY_ID)), {
+      message: '不能占用内置实现标识: native',
+    });
+    setPetLang('en');
+    try {
+      assert.throws(() => registerChatMemoryProvider(provider(NATIVE_MEMORY_ID)), {
+        message: 'Cannot take the built-in implementation id: native',
+      });
+      assert.throws(() => registerChatMemoryProvider({ id: 'bare', name: 'Bare' }), {
+        message: 'Provider bare needs at least one of recall / capture / generate as a function',
+      });
+      registerChatMemoryProvider(provider('pc'));
+      assert.throws(() => registerChatMemoryProvider(provider('pc')), {
+        message: 'Memory provider id is already registered: pc',
+      });
+    } finally {
+      resetPetLang();
+    }
+  });
+});

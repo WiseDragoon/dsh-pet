@@ -8,6 +8,7 @@
  *
  * @module dsh-pet/src/host/balance/providers/commandcode
  */
+import { providerText } from '../../locales/index.ts';
 import { fetchWithRetry, looseNum, num, obj, queryString, readWindow } from '../internal.ts';
 import type { BalanceProvider, BalanceSuccess, BalanceUsage, WindowsUsage } from '../types.ts';
 
@@ -61,18 +62,18 @@ export function parseCommandCode(
 ): BalanceSuccess {
   const root = obj(creditsBody);
   const credits = obj(root?.credits);
-  if (!credits) throw new Error('dsh-pet: commandcode 响应缺少 credits');
+  if (!credits) throw new Error(providerText('balance.commandcode.noCredits'));
 
   // 三个额度字段全缺即认不出响应形态：宁可报错，也不把分母当 0 算出「已用 100%」。
   const creditFields = [credits.monthlyCredits, credits.purchasedCredits, credits.freeCredits];
   if (creditFields.every((v) => looseNum(v) === undefined)) {
-    throw new Error('dsh-pet: commandcode credits 响应缺少额度字段');
+    throw new Error(providerText('balance.commandcode.noQuota'));
   }
   const remaining = creditFields.reduce<number>((sum, v) => sum + Math.max(0, looseNum(v) ?? 0), 0);
 
   const summary = obj(summaryBody);
   const spentRaw = summary?.totalCost;
-  if (spentRaw === undefined || spentRaw === null) throw new Error('dsh-pet: commandcode usage 响应缺少 totalCost');
+  if (spentRaw === undefined || spentRaw === null) throw new Error(providerText('balance.commandcode.noTotalCost'));
   const spent = Math.max(0, num(spentRaw, 'totalCost'));
 
   const pool = spent + remaining;

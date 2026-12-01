@@ -2,8 +2,10 @@
  * 待办面板的 DOM 骨架与清单渲染：只拼元素、绑事件，不取数、不定位、不关弹窗。
  *
  * 删除做成两步（先变成「确认」，2.5 秒后自动复原）：清单没有撤销，误点一次就没了太容易。
+ * 文案按当前语言现取；静态部分集中在 applyTodoPanelText，语言切换时由面板再调一次。
  * @module dsh-pet/src/shared/todo/render
  */
+import { todoText } from '../locales/index.ts';
 import { createDuePicker, type DuePicker } from './due-picker.ts';
 import { metaLabel, todoUrgency } from './format.ts';
 import type { TodoItem } from './types.ts';
@@ -12,6 +14,10 @@ import type { TodoItem } from './types.ts';
 export interface TodoPanelParts {
   /** 根：面板内容的外框，节点由调用方塞进容器。 */
   root: HTMLElement;
+  /** 顶部标题。 */
+  title: HTMLSpanElement;
+  /** 清单底部的提醒说明。 */
+  hint: HTMLDivElement;
   /** 添加表单：回车提交。 */
   form: HTMLFormElement;
   /** 正文输入框。 */
@@ -42,9 +48,6 @@ export interface TodoListHandlers {
 
 /** 删除按钮的二次确认窗口（ms）：超时自动复原，避免「确认」态一直挂着。 */
 const DELETE_ARM_MS = 2500;
-
-/** 空态文案：加载中会临时替换它，重渲染时再写回来。 */
-const EMPTY_TEXT = '还没有待办。记一件要做的事，到点我会提醒你～';
 
 /** 清单最多露出几行，其余靠滚动。 */
 const LIST_ROWS = 2;
@@ -78,27 +81,23 @@ function fold(className: string, children: HTMLElement[]): HTMLDivElement {
 export function createTodoPanelParts(): TodoPanelParts {
   const root = element('div', 'dsh-pet-todo');
   root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-label', '待办事项');
 
   const head = element('div', 'dsh-pet-todo-head');
-  const title = element('span', 'dsh-pet-todo-title', '待办事项');
-  const count = element('span', 'dsh-pet-todo-count', '0 项未完成');
+  const title = element('span', 'dsh-pet-todo-title');
+  const count = element('span', 'dsh-pet-todo-count', todoText('panel.pending', { n: 0 }));
   count.setAttribute('aria-live', 'polite');
   const closeButton = element('button', 'dsh-pet-todo-close', '✕');
   closeButton.type = 'button';
-  closeButton.setAttribute('aria-label', '关闭待办面板');
   head.append(title, count, closeButton);
 
   const form = element('form', 'dsh-pet-todo-form');
   const input = element('input', 'dsh-pet-todo-input');
   input.type = 'text';
   input.maxLength = 200;
-  input.placeholder = '记一件要做的事…';
   input.autocomplete = 'off';
-  input.setAttribute('aria-label', '待办内容');
   const row = element('div', 'dsh-pet-todo-row');
   const duePicker = createDuePicker({ onOpenChange: (open) => root.classList.toggle('is-picking', open) });
-  const addButton = element('button', 'dsh-pet-todo-add', '添加');
+  const addButton = element('button', 'dsh-pet-todo-add');
   addButton.type = 'submit';
   row.append(duePicker.el, addButton);
   form.append(input, row);
@@ -106,18 +105,50 @@ export function createTodoPanelParts(): TodoPanelParts {
   const error = element('div', 'dsh-pet-todo-err');
   error.hidden = true;
 
-  const empty = element('div', 'dsh-pet-todo-empty', EMPTY_TEXT);
+  const empty = element('div', 'dsh-pet-todo-empty', todoText('panel.empty'));
   empty.hidden = true;
 
   const list = element('ul', 'dsh-pet-todo-list');
-  const hint = element('div', 'dsh-pet-todo-hint', '离到期越近，我会提醒得越勤快～');
+  const hint = element('div', 'dsh-pet-todo-hint');
 
   // 下半区两块内容轮流出现：清单态与日历态各是一个折叠区，展开收起走同一条过渡。
   // 面板高度因此跟着内容走（不留空白），切换时也是滑过去而不是硬跳。
   const lower = element('div', 'dsh-pet-todo-lower');
   lower.append(fold('is-cal', [duePicker.calendar]), fold('is-list', [error, empty, list, hint]));
   root.append(head, form, lower);
-  return { root, form, input, duePicker, addButton, list, empty, count, closeButton, error };
+  const parts: TodoPanelParts = {
+    root,
+    title,
+    hint,
+    form,
+    input,
+    duePicker,
+    addButton,
+    list,
+    empty,
+    count,
+    closeButton,
+    error,
+  };
+  applyTodoPanelText(parts);
+  return parts;
+}
+
+/**
+ * 按当前语言写入面板里不随清单变化的文案（标题、输入框、按钮、提醒说明、日历）。
+ *
+ * @param parts - 面板元素；计数与空态归 {@link renderTodoList}，这里不碰。
+ */
+export function applyTodoPanelText(parts: TodoPanelParts): void {
+  const title = todoText('panel.title');
+  parts.root.setAttribute('aria-label', title);
+  parts.title.textContent = title;
+  parts.closeButton.setAttribute('aria-label', todoText('panel.close'));
+  parts.input.placeholder = todoText('panel.placeholder');
+  parts.input.setAttribute('aria-label', todoText('panel.inputAria'));
+  parts.addButton.textContent = todoText('panel.add');
+  parts.hint.textContent = todoText('panel.hint');
+  parts.duePicker.relabel();
 }
 
 /**
@@ -157,8 +188,8 @@ export function renderTodoList(
 ): void {
   parts.list.textContent = '';
   const pending = todos.filter((todo) => !todo.done).length;
-  parts.count.textContent = `${pending} 项未完成`;
-  parts.empty.textContent = EMPTY_TEXT;
+  parts.count.textContent = todoText('panel.pending', { n: pending });
+  parts.empty.textContent = todoText('panel.empty');
   parts.empty.hidden = todos.length > 0;
   for (const todo of todos) parts.list.appendChild(renderItem(todo, handlers, now));
   capListHeight(parts.list);
@@ -172,7 +203,7 @@ function renderItem(todo: TodoItem, handlers: TodoListHandlers, now: number): HT
   const check = element('input', 'dsh-pet-todo-check');
   check.type = 'checkbox';
   check.checked = todo.done;
-  check.setAttribute('aria-label', (todo.done ? '标记未完成：' : '标记完成：') + todo.text);
+  check.setAttribute('aria-label', todoText(todo.done ? 'item.markUndone' : 'item.markDone', { text: todo.text }));
   check.addEventListener('change', () => handlers.onToggle(todo, check.checked));
 
   const main = element('div', 'dsh-pet-todo-main');
@@ -182,13 +213,13 @@ function renderItem(todo: TodoItem, handlers: TodoListHandlers, now: number): HT
 
   const remove = element('button', 'dsh-pet-todo-del', '✕');
   remove.type = 'button';
-  remove.setAttribute('aria-label', '删除：' + todo.text);
+  remove.setAttribute('aria-label', todoText('item.delete', { text: todo.text }));
   remove.addEventListener('click', () => {
     // 第一次点击只进入确认态；再点一次才真的删。
     if (remove.dataset.armed !== '1') {
       remove.dataset.armed = '1';
       remove.classList.add('is-armed');
-      remove.textContent = '确认';
+      remove.textContent = todoText('item.confirm');
       window.setTimeout(() => {
         // 面板已关闭 / 已重渲染时元素不再在文档里：静默复原即可。
         if (!remove.isConnected) return;

@@ -1,8 +1,11 @@
 /**
  * 对话弹窗的 DOM 装配：输入框、上传/截屏/按住说话三枚按钮、待发送图片缩略图、提示行与错误行。
  * 只建元素并把能力接上，不发送、不定位、不管关闭；录音的状态机在 chat/hear-control。
+ * 静态文案按当前语言写入，弹窗开着时语言变了就重写一遍（订阅随 dispose 摘掉）。
  * @module dsh-pet/src/shared/chat/dom
  */
+import { onPetLangChange } from '../lang.ts';
+import { chatText } from '../locales/index.ts';
 import { type EncodedImage, encodeImageFile } from './encode.ts';
 import { createHearControl } from './hear-control.ts';
 import { IMAGE_ACCEPT, firstImageFromClipboard, isImageFile } from './image-pick.ts';
@@ -46,15 +49,19 @@ export interface ChatDom {
   readonly dispose: () => void;
 }
 
-/** 造一枚图标按钮（图标 + 无障碍标签）。 */
-function iconButton(title: string, icon: SVGElement): HTMLButtonElement {
+/** 造一枚图标按钮；悬停提示与无障碍标签由 {@link labelButton} 按语言写。 */
+function iconButton(icon: SVGElement): HTMLButtonElement {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'dsh-pet-chat-btn';
-  btn.title = title;
-  btn.setAttribute('aria-label', title);
   btn.appendChild(icon);
   return btn;
+}
+
+/** 按钮的悬停提示与无障碍标签写同一句话。 */
+function labelButton(btn: HTMLButtonElement, text: string): void {
+  btn.title = text;
+  btn.setAttribute('aria-label', text);
 }
 
 /** 折行后高度由内容撑开，超过 CSS 上限则在输入框内滚动。 */
@@ -91,9 +98,6 @@ export function createChatDom(opts: { capture?: () => Promise<EncodedImage>; hea
 
   const input = document.createElement('textarea');
   input.className = 'dsh-pet-chat-input';
-  input.placeholder = '说点什么…';
-  input.setAttribute('aria-label', '桌宠对话消息');
-  input.title = '回车发送 · Shift + 回车换行';
   input.rows = 1;
 
   const limit = document.createElement('div');
@@ -101,7 +105,7 @@ export function createChatDom(opts: { capture?: () => Promise<EncodedImage>; hea
   limit.setAttribute('role', 'status');
   const validateLength = (): boolean => {
     const tooLong = isChatMessageTooLong(input.value);
-    const warning = tooLong ? `超过 ${CHAT_MESSAGE_LIMIT} 字。原文已保留，请删减或分段发送。` : '';
+    const warning = tooLong ? chatText('input.tooLong', { limit: CHAT_MESSAGE_LIMIT }) : '';
     if (limit.textContent !== warning) limit.textContent = warning;
     limit.hidden = !tooLong;
     if (tooLong) input.setAttribute('aria-invalid', 'true');
@@ -131,10 +135,10 @@ export function createChatDom(opts: { capture?: () => Promise<EncodedImage>; hea
     hintTimer = window.setTimeout(hideHint, HINT_MS);
   };
 
-  const pickBtn = iconButton('上传图片', pictureIcon());
-  const shotBtn = iconButton('截取当前屏幕', cameraIcon());
+  const pickBtn = iconButton(pictureIcon());
+  const shotBtn = iconButton(cameraIcon());
   const hearUrl = typeof opts.hearUrl === 'string' ? opts.hearUrl : '';
-  const micBtn = iconButton('按住说话', micIcon());
+  const micBtn = iconButton(micIcon());
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
   fileInput.accept = IMAGE_ACCEPT;
@@ -144,14 +148,25 @@ export function createChatDom(opts: { capture?: () => Promise<EncodedImage>; hea
   attach.className = 'dsh-pet-chat-attach';
   const thumb = document.createElement('img');
   thumb.className = 'dsh-pet-chat-thumb';
-  thumb.alt = '已选图片';
   const attachX = document.createElement('button');
   attachX.type = 'button';
   attachX.className = 'dsh-pet-chat-attach-x';
   attachX.textContent = '✕';
-  attachX.title = '移除图片';
-  attachX.setAttribute('aria-label', '移除图片');
   attach.append(thumb, attachX);
+
+  /** 按当前语言写入静态文案；建好时写一次，语言切换时再写一次（超长提示一并刷新）。 */
+  const relabel = (): void => {
+    input.placeholder = chatText('input.placeholder');
+    input.setAttribute('aria-label', chatText('input.aria'));
+    input.title = chatText('input.title');
+    labelButton(pickBtn, chatText('button.upload'));
+    labelButton(shotBtn, chatText('button.capture'));
+    labelButton(micBtn, chatText('button.hear'));
+    thumb.alt = chatText('attach.alt');
+    labelButton(attachX, chatText('attach.remove'));
+    validateLength();
+  };
+  relabel();
 
   const actions = document.createElement('div');
   actions.className = 'dsh-pet-chat-actions';
@@ -181,7 +196,7 @@ export function createChatDom(opts: { capture?: () => Promise<EncodedImage>; hea
   };
   const setImageFile = async (file: File): Promise<boolean> => {
     if (!isImageFile(file)) {
-      flash('只支持 PNG / JPEG / WebP / GIF');
+      flash(chatText('image.unsupported'));
       return false;
     }
     encoding = true;
@@ -189,7 +204,7 @@ export function createChatDom(opts: { capture?: () => Promise<EncodedImage>; hea
     try {
       return applyEncoded(await encodeImageFile(file));
     } catch (e) {
-      flash('读图失败：' + (e instanceof Error ? e.message : String(e)));
+      flash(chatText('image.readFailed', { message: e instanceof Error ? e.message : String(e) }));
       return false;
     } finally {
       encoding = false;
@@ -220,14 +235,14 @@ export function createChatDom(opts: { capture?: () => Promise<EncodedImage>; hea
       shotBtn.disabled = true;
       void capture()
         .then((encoded) => applyEncoded(encoded))
-        .catch((e) => flash('截屏失败：' + (e instanceof Error ? e.message : String(e))))
+        .catch((e) => flash(chatText('capture.failed', { message: e instanceof Error ? e.message : String(e) })))
         .finally(() => {
           capturing = false;
           shotBtn.disabled = false;
         });
     });
   } else {
-    shotBtn.addEventListener('click', () => flash('当前环境不支持截屏，先用上传试试'));
+    shotBtn.addEventListener('click', () => flash(chatText('capture.tryUpload')));
   }
 
   // 按住说话：状态机、录音与结果落点都在 chat/hear-control，这里只把元素与提示行交过去。
@@ -240,6 +255,7 @@ export function createChatDom(opts: { capture?: () => Promise<EncodedImage>; hea
   });
 
   resizeInput(); // 以占位符为初始宽度
+  const offLang = onPetLangChange(relabel);
 
   return {
     root,
@@ -259,6 +275,7 @@ export function createChatDom(opts: { capture?: () => Promise<EncodedImage>; hea
     isHearing: hear.isHearing,
     dispose: () => {
       window.clearTimeout(hintTimer);
+      offLang();
       hear.dispose();
     },
   };

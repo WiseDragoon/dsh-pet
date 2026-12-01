@@ -6,6 +6,7 @@
  * 需要搜索的菜单（上百个模型）在顶部固定一个输入框，过滤只影响可见项，不改变候选顺序。
  * @module dsh-pet/src/standalone/settings-page/script/overlay
  */
+import { jsText } from '../translate.ts';
 
 /** 生成覆盖层片段。 */
 export function overlayScript(): string {
@@ -88,7 +89,7 @@ function openSelectMenu(trigger, options, current, onPick, widthOf, search) {
     items.push({ node: item, value: option.value });
   }
   // 过滤后一个都不剩时的说明行；没有搜索框时永远隐藏
-  const emptyRow = make('li', { class: 'selectEmpty', text: '没有匹配的模型' });
+  const emptyRow = make('li', { class: 'selectEmpty', text: ${jsText('overlay.noMatch')} });
   emptyRow.setAttribute('role', 'presentation');
   emptyRow.hidden = true;
   menu.append(emptyRow);
@@ -251,20 +252,20 @@ function confirmDialog(options) {
     const panel = make('div', { class: 'dialog' });
     panel.setAttribute('role', 'alertdialog');
     panel.setAttribute('aria-modal', 'true');
-    panel.setAttribute('aria-label', config.title || '确认');
+    panel.setAttribute('aria-label', config.title || ${jsText('overlay.confirm')});
     const text = make('p', { class: 'dialogText', text: config.text || '' });
     // cancelLabel 传 null 表示只提示、不给取消：用于「不能删除最后一只」这类纯说明。
     const cancel =
       config.cancelLabel === null
         ? null
-        : make('button', { type: 'button', class: 'btn', text: config.cancelLabel || '取消' });
+        : make('button', { type: 'button', class: 'btn', text: config.cancelLabel || ${jsText('cancel')} });
     const confirm = make('button', {
       type: 'button',
       class: 'btn ' + (config.danger ? 'danger' : 'primary'),
-      text: config.confirmLabel || '确定',
+      text: config.confirmLabel || ${jsText('overlay.ok')},
     });
     const actions = make('div', { class: 'dialogActions' }, cancel ? [cancel, confirm] : [confirm]);
-    panel.append(make('h2', { class: 'dialogTitle', text: config.title || '确认' }), text, actions);
+    panel.append(make('h2', { class: 'dialogTitle', text: config.title || ${jsText('overlay.confirm')} }), text, actions);
     mask.append(panel);
     document.body.append(mask);
 

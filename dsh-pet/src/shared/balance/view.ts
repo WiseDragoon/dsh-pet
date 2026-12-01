@@ -7,11 +7,12 @@
  * @module dsh-pet/src/shared/balance/view
  */
 
+import { balanceText } from '../locales/index.ts';
 import { HANDLERS } from './handlers/index.ts';
 import type { BalanceBubbleRow, BalanceState, BalanceUnavailable, CustomNode } from './types.ts';
 
 /**
- * 不可用状态的气泡行：显式给出原因，绝不伪造数字。
+ * 不可用状态的气泡行：显式给出原因，绝不伪造数字；说明按当前语言现取。
  *
  * 次要行为空的会被剔除——空 div 在气泡里会白占一行高度。
  */
@@ -19,17 +20,17 @@ function unavailableRows(state: BalanceUnavailable): BalanceBubbleRow[] {
   const rows: BalanceBubbleRow[] =
     state.reason === 'unsupported'
       ? [
-          { role: 'error', text: '当前服务商暂不支持余额查询' },
-          { role: 'sub', text: '当前服务商：' + state.provider },
+          { role: 'error', text: balanceText('unavailable.unsupported') },
+          { role: 'sub', text: balanceText('unavailable.provider', { provider: state.provider }) },
         ]
       : state.reason === 'credential-missing'
         ? [
             // host 的 message 已自带「缺少凭证 X」前缀，这里原样展示，不再加前缀。
-            { role: 'error', text: '缺少余额查询凭证' },
+            { role: 'error', text: balanceText('unavailable.credential') },
             { role: 'sub', text: state.message ?? '' },
           ]
         : [
-            { role: 'error', text: '余额查询失败' },
+            { role: 'error', text: balanceText('unavailable.failed') },
             { role: 'sub', text: state.message ?? '' },
           ];
   return rows.filter((r) => r.role !== 'quota' && r.text !== '');

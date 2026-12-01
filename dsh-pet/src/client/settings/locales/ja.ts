@@ -15,6 +15,9 @@ export const ja: Record<Key, string> = {
   avatarChange: '変更',
   avatarUploading: 'アップロード中…',
   avatarUploaded: 'アバターを更新しました',
+  avatarUploadFailed: 'アップロードに失敗しました',
+  avatarUploadFailedHttp: 'アップロードに失敗しました（HTTP {status}）',
+  avatarResizeUnsupported: 'このブラウザーではこの画像を縮小できません',
   petCardHint:
     'ペットごとに個別設定します：名前 / サイズ / 表示位置 / 位置 / オフセット / 4つの機能スイッチ。設定後、最下部の「保存」をクリックするとすぐに反映されます。',
   globalTitle: 'グローバルスイッチ',
@@ -116,6 +119,7 @@ export const ja: Record<Key, string> = {
   logFile: 'ログファイル（トラブルシューティング用。消去しても問題ありません）',
   logFileNote:
     'デスクトップ版にはコンソールがないため、プラグインの実行ログ（起動、デスクトップペットのクラッシュ / 再起動、エラーと警告）はすべてこの1つのファイルに書き込まれます。問題を報告する際はこのファイルを添付してください。1ファイルあたり最大 1 MB で、いっぱいになると最新の 512 KB だけが残ります。',
+  labelValue: '{label}：{value}',
   saved: '保存しました。ペットにすぐ反映されました。',
   loadError: '設定の読み込みに失敗しました',
   saveError: '設定の保存に失敗しました。サーバー接続、設定ディレクトリの書き込み権限、サーバーログを確認してください。',
@@ -133,6 +137,7 @@ export const ja: Record<Key, string> = {
     '「{entry}」はこの1匹だけです。削除するとこの種類自体がなくなります。完全に削除するには、そのキャラクターパックのファイルを直接削除してください。',
   savePartial:
     'メインペットは保存されましたが、{names} を書き戻せませんでした：そのキャラクターパックの設定が正しいか、ディレクトリが書き込み可能かを確認してください。',
+  listSeparator: '、',
   notifyToggle: 'システム通知',
   notifyToggleHint:
     '会話の完了 / 生成失敗 / 権限リクエスト / ユーザーへの確認を、OS レベルの通知（デスクトップ右下）で表示します。既定ではウィンドウが非アクティブのときだけ表示します。',
@@ -180,6 +185,7 @@ export const ja: Record<Key, string> = {
     'タスクの完了・失敗・確認待ちのときに、設定された作業状態のセリフを読み上げます。システム通知と同じ考え方で、このページを見ていないとき（別のアプリに切り替え・フォーカスなし・最小化）にだけ読み上げます——画面を見ている間は邪魔しません。読み上げるのは設定されたセリフだけで、タスクの詳細は読みません。デフォルトはオフです。',
   voiceNameLabel: '声質',
   voiceNameHint: '読み上げに使う声。声質は音声合成の実装が提供し、別の実装を入れると選択肢が増えます。',
+  voiceTagged: '{name}（{tag}）',
   memoryTitle: '長期記憶',
   memoryHint: '会話で使う記憶の実装。下のアドレスとトークンは PowerContext 専用で、他の実装を選ぶと表示されません。',
   memoryProviderLabel: '長期記憶',
@@ -208,6 +214,13 @@ export const ja: Record<Key, string> = {
   menuReset: '既定に戻す',
   menuDesktop: 'デスクトップ',
   menuGrip: 'ドラッグで並べ替え',
+  languageTitle: '言語',
+  languageHint:
+    'ペットが話したり表示したりする言語です。メニュー、吹き出し、通知、ToDo パネル、デスクトップのウィンドウに加え、この設定セクションとペットの会話パネルにも適用されます。「DSH に合わせる」は DSH の言語設定に従います（中国語以外はすべて英語になります）。中国語または英語を選ぶと DSH には従わなくなります。変更は「保存」で書き込まれます。',
+  languageLabel: 'ペットの言語',
+  'language.auto': 'DSH に合わせる',
+  'language.zh': '中文',
+  'language.en': 'English',
   environmentTitle: '環境と位置情報',
   environmentHint: '天気をどの都市で調べるか。変更は「保存」で書き込まれます。',
   environmentCityLabel: '都市',
@@ -300,6 +313,8 @@ export const ja: Record<Key, string> = {
   invalidChatImageLimit: 'チャット画像の上限枚数を確認してください：0 以上の数値である必要があります（0 = 制限なし）。',
   notifyTest: 'テスト通知',
   notifyTestOk: 'テスト通知を送信しました。デスクトップの右下を確認してください。',
+  notifyTestTitle: 'テスト通知',
+  notifyTestBody: '【dsh-pet】システム通知の準備ができました。',
   notifyDenyUnsupported:
     'この環境ではシステム通知がサポートされていません（ブラウザに Notification API がありません）。',
   notifyDenyBlocked: '通知権限がブラウザによって「ブロック」に設定されています。',

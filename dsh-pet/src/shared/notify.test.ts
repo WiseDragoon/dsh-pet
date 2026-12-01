@@ -4,8 +4,9 @@
  *   正文是去 Markdown 的纯文本，最多 80 字（含省略号），完成通知只留第一句（首句太短就顺延）；
  *   审批 / 提问以「需要批准：」「待回答：」开头。
  */
-import { describe, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { resetPetLang, setPetLang } from './lang.ts';
 import { clip, frameToToast, MAX_BODY } from './notify.ts';
 
 /** 审批帧：工具名与理由都要进正文（沿用原来的写法）。 */
@@ -205,5 +206,36 @@ describe('frameToToast：不弹的分支', () => {
       assert.equal(frameToToast(frame, '这条也不该弹'), null);
     }
     assert.equal(frameToToast({ type: 'unknown/frame' }, '同样'), null);
+  });
+});
+
+describe('frameToToast：英文界面', () => {
+  afterEach(() => resetPetLang());
+
+  test('取不到会话名时回落的事件名换成英文（完成仍回落应用名）', () => {
+    setPetLang('en');
+    assert.equal(frameToToast(done('改完了'))?.title, 'DeepSeek Harness');
+    assert.equal(frameToToast(errorFrame)?.title, 'Generation failed');
+    assert.equal(frameToToast(maxTokensFrame)?.title, 'Output truncated');
+    assert.equal(frameToToast(approvalFrame)?.title, 'Requesting permission');
+    assert.equal(frameToToast(questionFrame)?.title, 'The model is waiting for your answer');
+  });
+
+  test('正文前缀与回落都换成英文，宿主给的内容原样带上', () => {
+    setPetLang('en');
+    assert.equal(frameToToast(errorFrame)?.body, 'Generation failed: 连接超时');
+    assert.equal(frameToToast(maxTokensFrame)?.body, 'Hit the output token limit');
+    assert.equal(frameToToast(approvalFrame)?.body, 'Needs approval: Tool "bash": 要写 /tmp');
+    assert.equal(
+      frameToToast({ type: 'approval/requested', sessionId: 's1', toolName: 'bash' })?.body,
+      'Needs approval: Tool "bash"',
+    );
+    assert.equal(frameToToast({ type: 'approval/requested', sessionId: 's1' })?.body, 'Needs your approval');
+    assert.equal(frameToToast(questionFrame)?.body, 'To answer: 选哪个？');
+    assert.equal(
+      frameToToast({ type: 'question/requested', sessionId: 's1', questions: [] })?.body,
+      'Needs your answer',
+    );
+    assert.equal(frameToToast(done(''))?.body, 'Turn completed');
   });
 });

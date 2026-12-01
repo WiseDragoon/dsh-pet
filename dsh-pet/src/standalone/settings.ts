@@ -7,6 +7,7 @@
  */
 import type { ModelDiscoveryInput, ModelDiscoveryResult } from './ai-provider/types.ts';
 import { z } from 'zod';
+import { t } from './locales/index.ts';
 
 /** 设置服务的对外形状，不绑定具体模型后端。 */
 export interface StandaloneSettingsService {
@@ -27,19 +28,22 @@ export interface StandaloneSettingsService {
   queryBalance?(): Promise<unknown>;
 }
 
-/** 接口地址的校验：只允许干净的 HTTP 或 HTTPS 地址，凭据不放进 URL。 */
+/** 接口地址的校验：只允许干净的 HTTP 或 HTTPS 地址，凭据不放进 URL；文案在校验时按当前语言取。 */
 const endpoint = z
   .string()
   .max(2048)
-  .refine((value) => {
-    if (value === '') return true;
-    try {
-      const url = new URL(value);
-      return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash;
-    } catch {
-      return false;
-    }
-  }, '接口地址必须是 HTTP(S) 地址，且不能含账号、查询参数或片段');
+  .refine(
+    (value) => {
+      if (value === '') return true;
+      try {
+        const url = new URL(value);
+        return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash;
+      } catch {
+        return false;
+      }
+    },
+    { error: () => t('ai.badEndpoint') },
+  );
 /** 设置补丁的契约：未知字段一律拒绝。 */
 const settingsSchema = z
   .object({
@@ -77,7 +81,7 @@ const settingsSchema = z
 /** 校验设置补丁。 */
 export function validateSettings(input: unknown): z.infer<typeof settingsSchema> {
   const result = settingsSchema.safeParse(input);
-  if (!result.success) throw new Error('设置无效：请检查协议、接口地址、间隔（至少 60 秒）和输出上限（128–4096）');
+  if (!result.success) throw new Error(t('settings.invalid'));
   return result.data;
 }
 

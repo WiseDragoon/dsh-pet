@@ -3,11 +3,61 @@
  *
  * 不读盘、不写盘；输入是已解析的对象，输出是字段已填满的新对象。
  * 必须始终成立：只填缺省、不覆盖显式值；未知字段不透传。
+ * 唯一例外是语言孪生：随语言变化的字段若恰好等于另一种语言的内置默认，视为没写，取当前语言的默认。
  * @module dsh-pet/src/host/config/merge
  */
-import { CORNER_SET, GLOBAL_DEFAULT_KEYS, isValidPetId, PET_DISPLAY_SET, warnOnce } from './constants.ts';
+import {
+  CORNER_SET,
+  GLOBAL_DEFAULT_KEYS,
+  isValidPetId,
+  LOCALIZED_TEXT_KEYS,
+  PET_DISPLAY_SET,
+  warnOnce,
+} from './constants.ts';
 import { isValidSizePercent, SIZE_PERCENT_DEFAULT, SIZE_PERCENT_MIN } from '../../shared/pet-size.ts';
 import { topFieldValid } from './validate.ts';
+
+/** 另一种语言的内置默认，供孪生规则比对（见 {@link LOCALIZED_TEXT_KEYS}）。 */
+export interface LocaleTwin {
+  /** 另一种语言的内置默认顶层字段。 */
+  readonly values: Readonly<Record<string, unknown>>;
+  /** 另一种语言的默认宠物名 → 当前语言的同 id 默认宠物名。 */
+  readonly petNames: ReadonlyMap<string, string>;
+}
+
+/** 随语言变化的顶层字段集合。 */
+const LOCALIZED_KEY_SET: ReadonlySet<string> = new Set(LOCALIZED_TEXT_KEYS);
+
+/** 取默认宠物列表（非数组按空列表）。 */
+function defaultPets(conf: Readonly<Record<string, unknown>>): Record<string, unknown>[] {
+  return Array.isArray(conf.pets) ? (conf.pets as Record<string, unknown>[]) : [];
+}
+
+/**
+ * 由两份内置默认构造孪生比对表。
+ *
+ * @param current - 当前语言的内置默认。
+ * @param other - 另一种语言的内置默认。
+ * @returns 孪生比对表；默认宠物名按 id 对应，两边同名的不入表。
+ */
+export function localeTwinOf(
+  current: Readonly<Record<string, unknown>>,
+  other: Readonly<Record<string, unknown>>,
+): LocaleTwin {
+  const petNames = new Map<string, string>();
+  const currentNames = new Map(defaultPets(current).map((pet) => [pet.id, pet.name]));
+  for (const pet of defaultPets(other)) {
+    const name = currentNames.get(pet.id);
+    if (typeof pet.name === 'string' && typeof name === 'string' && pet.name !== name) petNames.set(pet.name, name);
+  }
+  return { values: other, petNames };
+}
+
+/** 用户层的值是否只是另一种语言的内置默认（JSON 同值即同，键序也算在内）。 */
+function isTwinDefault(key: string, own: unknown, twin: LocaleTwin | undefined): boolean {
+  if (twin === undefined || !LOCALIZED_KEY_SET.has(key) || !(key in twin.values)) return false;
+  return JSON.stringify(own) === JSON.stringify(twin.values[key]);
+}
 
 /**
  * 文件宠物条目的合并基座：内置默认 + 白名单字段改用用户层的值。这些字段是用户级成本/偏好/
@@ -17,36 +67,39 @@ import { topFieldValid } from './validate.ts';
 export function packBase(
   base: Record<string, unknown>,
   mainOverlay: Record<string, unknown> | undefined,
+  twin?: LocaleTwin,
 ): Record<string, unknown> {
   if (!mainOverlay) return base;
   let out: Record<string, unknown> | undefined;
   for (const key of GLOBAL_DEFAULT_KEYS) {
     const own = mainOverlay[key];
-    if (own === undefined || !topFieldValid(key, own)) continue;
+    if (own === undefined || isTwinDefault(key, own, twin) || !topFieldValid(key, own)) continue;
     out ??= { ...base };
     out[key] = own;
   }
   return out ?? base;
 }
 
-/** 一个覆盖文件 → 完整条目：顶层逐字段合并（没写/非法 → 内置默认 + 告警），pets 逐实例 */
+/** 一个覆盖文件 → 完整条目：顶层逐字段合并（没写/非法 → 内置默认 + 告警），pets 逐实例；
+ *  传了 twin 时，等于另一种语言内置默认的随语言字段按没写处理。 */
 export function mergeEntry(
   base: Record<string, unknown>,
   overlay: Record<string, unknown> | undefined,
   label: string,
   basePets: Record<string, unknown>[],
   seenIds: Set<string>,
+  twin?: LocaleTwin,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const key of Object.keys(base)) {
     if (key === 'pets') {
-      out.pets = mergePets(basePets, overlay?.[key], label, seenIds);
+      out.pets = mergePets(basePets, overlay?.[key], label, seenIds, twin?.petNames);
       continue;
     }
     const own = overlay ? overlay[key] : undefined;
     // 结构性常态：覆盖层（尤其是设置页写的用户层）本来就不写顶层字段 → 缺失静默取默认，不告警；
     // 只有「显式写了但非法」才告警（真异常，默认值兜底）
-    if (own === undefined) {
+    if (own === undefined || isTwinDefault(key, own, twin)) {
       out[key] = base[key];
       continue;
     }
@@ -66,6 +119,7 @@ function mergePets(
   raw: unknown,
   label: string,
   seenIds: Set<string>,
+  twinNames?: ReadonlyMap<string, string>,
 ): Record<string, unknown>[] {
   const basePet: Record<string, unknown> = basePets[0] ?? {};
   if (!Array.isArray(raw) || raw.length === 0) {
@@ -74,7 +128,7 @@ function mergePets(
   }
   const out: Record<string, unknown>[] = [];
   for (const item of raw) {
-    const pet = mergePet(basePet, item, label, seenIds);
+    const pet = mergePet(basePet, item, label, seenIds, twinNames);
     if (pet) out.push(pet);
   }
   if (out.length === 0) {
@@ -139,6 +193,7 @@ function mergePet(
   raw: unknown,
   label: string,
   seenIds: Set<string>,
+  twinNames?: ReadonlyMap<string, string>,
 ): Record<string, unknown> | null {
   const p = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const id = typeof p.id === 'string' ? p.id.trim() : '';
@@ -147,9 +202,10 @@ function mergePet(
     return null;
   }
   seenIds.add(id);
-  // name：缺失/空 → 按该宠物 id 处理（既定规则：可重复，不继承默认名字）
+  // name：缺失/空 → 按该宠物 id 处理（既定规则：可重复，不继承默认名字）；
+  // 恰好是另一种语言的默认名 → 换成当前语言的默认名（设置页保存会把默认名写进用户层）
   const rawName = typeof p.name === 'string' ? p.name.trim() : '';
-  const name = rawName || id;
+  const name = twinNames?.get(rawName) ?? (rawName || id);
   if (!rawName) warnOnce(`${label}:name:${id}`, `宠物「${id}」缺少 name，已按 id 处理`);
 
   // position：逐子字段合并（缺失 → 静默取默认；显式写但非法 → 告警 + 默认）

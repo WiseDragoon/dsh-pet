@@ -9,6 +9,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import { parseImageAttachment } from './image-attachment.ts';
 
 /** 最小 PNG 头（8 字节签名）：足够验证往返一致，不需要真图片。 */
@@ -73,5 +74,27 @@ describe('parseImageAttachment', () => {
     const parsed = parseImageAttachment({ mediaType: 'image/png', data: 'A'.repeat(900_001) });
     assert.equal(parsed.ok, false);
     assert.match(parsed.ok ? '' : parsed.message, /过长/);
+  });
+});
+
+describe('parseImageAttachment —— 失败说明的语言', () => {
+  test('中文逐字不变，英文按当前语言并列出白名单', () => {
+    const zh = parseImageAttachment({ mediaType: 'image/bmp', data: PNG_BASE64 });
+    assert.equal(
+      zh.ok === false && zh.message,
+      'attachment.mediaType 必须是 image/png / image/jpeg / image/webp / image/gif 之一',
+    );
+    setPetLang('en');
+    try {
+      const type = parseImageAttachment({ mediaType: 'image/bmp', data: PNG_BASE64 });
+      assert.equal(
+        type.ok === false && type.message,
+        'attachment.mediaType must be one of image/png / image/jpeg / image/webp / image/gif',
+      );
+      const bad = parseImageAttachment({ mediaType: 'image/png', data: 'abc!!!' });
+      assert.equal(bad.ok === false && bad.message, 'attachment.data is not valid base64');
+    } finally {
+      resetPetLang();
+    }
   });
 });

@@ -5,6 +5,8 @@
  * @module dsh-pet/src/host/image-attachment
  */
 
+import { apiText } from './locales/index.ts';
+
 /** 图片媒体类型白名单，与宿主附件服务接受的集合一致。 */
 export type PetImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
 
@@ -51,23 +53,23 @@ const MAX_BASE64_CHARS = 900_000;
  */
 export function parseImageAttachment(raw: unknown): ParsedImage {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    return { ok: false, message: 'attachment 必须是对象' };
+    return { ok: false, message: apiText('attachment.notObject') };
   }
   const { mediaType, data } = raw as Record<string, unknown>;
   if (typeof mediaType !== 'string' || !MEDIA_TYPES.includes(mediaType as PetImageMediaType)) {
-    return { ok: false, message: `attachment.mediaType 必须是 ${MEDIA_TYPES.join(' / ')} 之一` };
+    return { ok: false, message: apiText('attachment.mediaTypeInvalid', { types: MEDIA_TYPES.join(' / ') }) };
   }
   if (typeof data !== 'string' || data === '') {
-    return { ok: false, message: 'attachment.data 必须是非空 base64 字符串' };
+    return { ok: false, message: apiText('attachment.dataEmpty') };
   }
   if (data.length > MAX_BASE64_CHARS) {
-    return { ok: false, message: 'attachment.data 过长（请压缩或降低分辨率）' };
+    return { ok: false, message: apiText('attachment.dataTooLong') };
   }
   // Buffer 解码会静默丢弃非法字符，所以用「重新编码必须与原文一致」确认它确实是规范 base64；
   // 否则 `"abc!!!"` 会被悄悄解成别的字节，调用方以为发了 A、模型看到的却是 B。
   const decoded = Buffer.from(data, 'base64');
   if (decoded.length === 0 || decoded.toString('base64') !== data) {
-    return { ok: false, message: 'attachment.data 不是合法的 base64' };
+    return { ok: false, message: apiText('attachment.dataInvalid') };
   }
   return { ok: true, mediaType: mediaType as PetImageMediaType, bytes: new Uint8Array(decoded) };
 }

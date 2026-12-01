@@ -8,6 +8,7 @@ export const ru: Record<Key, string> = {
   tabGuide: 'Общайтесь со всеми настольными питомцами; нажмите на вкладку, чтобы переключиться',
   loading: 'Загрузка…',
   emptyNoPet: 'Нет питомцев для общения',
+  petNameFallback: 'Питомец',
   emptyNoChat: 'Разговоров ещё нет',
   older: 'Загрузить более ранние',
   olderEnd: 'Это самое начало',

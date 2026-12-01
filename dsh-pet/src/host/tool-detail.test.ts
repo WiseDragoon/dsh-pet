@@ -6,13 +6,16 @@
  *   ④ 安全边界：命令参数（含凭据）不上屏、超大 arguments 不解析、非法 JSON 不抛、
  *      原型链上的名字不命中表；
  *   ⑤ 不该出现的工具（todo_write / ask_user_question / goal 系）→ null。
+ * 另钉英文文案：与中文同形同句数、占位符逐句对齐、最长目标填进去也不截断，setPetLang('en') 后即出英文。
  *
  * 跑法：node --experimental-strip-types --test src/host/tool-detail.test.ts
  */
-import { test, describe } from 'node:test';
+import { afterEach, test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import { toolDetailFromEvent } from './tool-detail.ts';
+import { en as copyEn, zh as copyZh } from './tool-detail/locales/index.ts';
 import { TASK_TEXT_MAX } from './work-status.ts';
 
 /** 造一个 tool/call 事件；args 传对象会被序列化成 JSON 字符串（与宿主事件形状一致） */
@@ -283,5 +286,88 @@ describe('兜底与跳过', () => {
     ]) {
       assert.equal(toolDetailFromEvent(call(name, { action: 'complete' })), null, name);
     }
+  });
+});
+
+/** 一组按名字索引的文案（工具或命令），用于逐键比较两种语言。 */
+type LinesByName = Readonly<Record<string, readonly string[]>>;
+
+/** 把工具表折成「工具名 → 全部句子（含氛围兜底）」，与命令表同形，便于统一比较。 */
+function toolLines(table: typeof copyZh.tools): LinesByName {
+  return Object.fromEntries(Object.entries(table).map(([name, copy]) => [name, [...copy.lines, copy.short]]));
+}
+
+describe('英文文案 —— 与中文同形，setPetLang(en) 后即出英文', () => {
+  afterEach(() => resetPetLang());
+
+  test('工具与命令的键集相同，每种说法句数相同，占位符逐句对齐', () => {
+    const pairs: ReadonlyArray<readonly [LinesByName, LinesByName]> = [
+      [toolLines(copyZh.tools), toolLines(copyEn.tools)],
+      [copyZh.commands, copyEn.commands],
+      [{ fallback: copyZh.commandFallback }, { fallback: copyEn.commandFallback }],
+    ];
+    for (const [zhTable, enTable] of pairs) {
+      assert.deepEqual(Object.keys(enTable), Object.keys(zhTable));
+      for (const [name, zhLines] of Object.entries(zhTable)) {
+        const enLines = enTable[name] ?? [];
+        assert.equal(enLines.length, zhLines.length, `${name} 的句数`);
+        zhLines.forEach((line, index) => {
+          for (const slot of ['{target}', '{cmd}']) {
+            assert.equal(enLines[index]?.includes(slot), line.includes(slot), `${name}[${index}] 的 ${slot}`);
+          }
+        });
+      }
+    }
+  });
+
+  test('最长目标 / 命令名（20 码点）填进去后，英文句子仍不超过 TASK_TEXT_MAX', () => {
+    const longest = 'x'.repeat(20);
+    const all = [
+      ...Object.values(toolLines(copyEn.tools)).flat(),
+      ...Object.values(copyEn.commands).flat(),
+      ...copyEn.commandFallback,
+      copyEn.unknownTool,
+      copyEn.commandNameTooLong,
+    ];
+    for (const line of all) {
+      const filled = line.replace('{target}', longest).replace('{cmd}', longest);
+      assert.ok(Array.from(filled).length <= TASK_TEXT_MAX, `会被截断：${filled}`);
+    }
+  });
+
+  test('read：英文句子带文件名', () => {
+    setPetLang('en');
+    oneOf(toolDetailFromEvent(call('read', { file_path: 'a.ts' })), [
+      'Peeking into a.ts~',
+      "What's in a.ts?",
+      'Let me read a.ts',
+    ]);
+  });
+
+  test('命令表、兜底、未知工具与氛围兜底都换成英文', () => {
+    setPetLang('en');
+    oneOf(toolDetailFromEvent(call('pwsh', { command: 'git status -s' })), [
+      'What changed so far?',
+      'Is the tree clean?',
+      "What's the status?",
+    ]);
+    oneOf(toolDetailFromEvent(call('pwsh', { command: 'npm test' })), [
+      'Running npm~',
+      'npm is on it!',
+      'Putting npm to work',
+    ]);
+    assert.equal(toolDetailFromEvent(call('frobnicate')), 'What does this tool do?');
+    assert.equal(
+      toolDetailFromEvent(call('read', { file_path: 'work-status-lifecycle.test.ts' })),
+      'Reading some code~',
+    );
+    assert.equal(toolDetailFromEvent(call('pwsh', { command: 'Get-NetTCPConnectionDetail' })), 'Running a command~');
+  });
+
+  test('语言在取文案时现读：切回中文立即出中文', () => {
+    setPetLang('en');
+    assert.equal(toolDetailFromEvent(call('frobnicate')), 'What does this tool do?');
+    setPetLang('zh');
+    assert.equal(toolDetailFromEvent(call('frobnicate')), '这工具是干嘛的');
   });
 });

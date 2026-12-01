@@ -6,9 +6,10 @@
  *
  * 跑法：node --experimental-strip-types --test src/client/baifan/menu.test.ts
  */
-import { test, describe } from 'node:test';
+import { afterEach, beforeEach, test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../../shared/lang.ts';
 import type { ActivityAssets } from './assets.ts';
 import { createMenu } from './menu.ts';
 import type { Show } from './show.ts';
@@ -175,5 +176,85 @@ describe('createMenu', () => {
     await flush();
 
     assert.equal(calls.length, 0, '卸载后不应再发请求');
+  });
+});
+
+describe('createMenu —— 菜单名随宠物语言', () => {
+  // 前面的用例没有 dispose，订阅还挂在语言模块上：先清掉，免得切语言时叫醒别人的假传输层。
+  beforeEach(() => resetPetLang());
+  afterEach(() => resetPetLang());
+
+  /** 配了玩法的配置：注册菜单与点播都用它。 */
+  const withBaifan = (): Record<string, unknown> => ({
+    ok: true,
+    main: { pets: [{ id: 'pet-1' }], animations: { baifan: ['a'] } },
+  });
+
+  /** 记录里所有 POST 带的菜单名。 */
+  const postedLabels = (calls: CallRecord[]): unknown[] =>
+    calls.filter((rec) => rec.method === 'POST').map((rec) => (rec.body as Record<string, unknown>).labels);
+
+  test('英文：注册的菜单名是 Free rice', async () => {
+    setPetLang('en');
+    const { transport, calls } = fakeTransport(withBaifan);
+    const menu = makeMenu(() => undefined, transport, fakeShow().show);
+
+    await menu.ensureMenu();
+
+    assert.deepEqual(postedLabels(calls), [['Free rice']], '英文下菜单项应注册成英文名');
+    menu.dispose();
+  });
+
+  test('切换语言 → 立即用新语言的菜单名重注册', async () => {
+    const { transport, calls } = fakeTransport(withBaifan);
+    const menu = makeMenu(() => undefined, transport, fakeShow().show);
+
+    setPetLang('en');
+    await flush();
+
+    assert.deepEqual(postedLabels(calls), [['Free rice']], '切语言后应马上整体覆盖注册');
+    menu.dispose();
+  });
+
+  test('英文菜单名上的点击 → 开演', async () => {
+    setPetLang('en');
+    const { transport } = fakeTransport(withBaifan);
+    const { show, starts } = fakeShow();
+    const events = { 'Free rice': 'pet-1' };
+    const menu = makeMenu(() => ({ menuEvents: () => ({ ok: true, events }) }), transport, show);
+
+    menu.tick();
+    await flush();
+
+    assert.deepEqual(
+      starts.map((start) => start.petId),
+      ['pet-1'],
+      '英文菜单名的点击应开演被点的宠物',
+    );
+    menu.dispose();
+  });
+
+  test('切到英文后、重注册生效前点在中文菜单名上 → 仍然开演', async () => {
+    setPetLang('en');
+    const { transport } = fakeTransport(withBaifan);
+    const { show, starts } = fakeShow();
+    const menu = makeMenu(() => ({ menuEvents: () => ({ ok: true, events: { 吃白饭: 'pet-1' } }) }), transport, show);
+
+    menu.tick();
+    await flush();
+
+    assert.equal(starts.length, 1, '旧文案上的那一下点击不能丢');
+    menu.dispose();
+  });
+
+  test('dispose 后切换语言 → 不再重注册', async () => {
+    const { transport, calls } = fakeTransport(withBaifan);
+    const menu = makeMenu(() => undefined, transport, fakeShow().show);
+
+    menu.dispose();
+    setPetLang('en');
+    await flush();
+
+    assert.equal(calls.length, 0, '卸载后语言变化不应再发请求');
   });
 });

@@ -32,3 +32,6 @@ export * from './sleep-hotkey.ts';
 export * from './todo/index.ts';
 export * from './tooltip.ts';
 export * from './voice.ts';
+export * from './lang.ts';
+export * from './locales/index.ts';
+export * from './asset-labels.ts';

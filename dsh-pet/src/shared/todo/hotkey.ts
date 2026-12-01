@@ -3,11 +3,22 @@
  * 按键规则归 shared/hotkey，本模块只绑定「哪个键 + 菜单文案」。
  * @module dsh-pet/src/shared/todo/hotkey
  */
-import { isBareKey } from '../hotkey.ts';
+import { hotkeyHint, isBareKey } from '../hotkey.ts';
 import type { HotkeyEvent } from '../hotkey.ts';
 
-/** 快捷键的显示文案（菜单项右侧灰字）。与 {@link isTodoHotkey} 的按键保持同一份事实。 */
-export const TODO_HOTKEY_HINT = 'D 键';
+/** 待办键（小写）：判定与键帽文案共用这一份事实。 */
+const TODO_KEY = 'd';
+
+/** 快捷键的显示文案（菜单项右侧灰字），按当前语言现取。 */
+export function todoHotkeyHint(): string {
+  return hotkeyHint(TODO_KEY.toUpperCase());
+}
+
+/**
+ * 冻结的中文键帽。
+ * @deprecated 0.4.9 起改用 {@link todoHotkeyHint}：本常量不随语言变化，只为旧调用方保留。
+ */
+export const TODO_HOTKEY_HINT = hotkeyHint(TODO_KEY.toUpperCase(), 'zh');
 
 /**
  * 这次按键该不该开关待办面板。
@@ -16,5 +27,5 @@ export const TODO_HOTKEY_HINT = 'D 键';
  * @returns 裸按 `D`（含大写）时为 true，输入框里打字则为 false。
  */
 export function isTodoHotkey(e: HotkeyEvent): boolean {
-  return isBareKey(e, 'd');
+  return isBareKey(e, TODO_KEY);
 }

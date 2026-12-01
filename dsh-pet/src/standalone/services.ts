@@ -6,6 +6,7 @@
  * 不能照抄官方文档里带 /openai 或 /anthropic 分段的完整端点，否则会多出一段路径。
  * @module dsh-pet/src/standalone/services
  */
+import { getPetLang, pickLang, type PetLang } from '../shared/lang.ts';
 
 /** 对话协议：与 ai-transport 的两条分支一一对应。 */
 export type AiProtocol = 'openai-compatible' | 'anthropic';
@@ -33,12 +34,15 @@ export const KEY_NAMES: readonly KeyName[] = [
   'CUSTOM_API_KEY',
 ];
 
+/** 自定义服务商的显示名。 */
+const CUSTOM_LABEL: Readonly<Record<PetLang, string>> = { zh: '自定义', en: 'Custom' };
+
 /** 一个内置服务商的全部固定知识。 */
 export interface ServiceDef {
   /** 稳定标识：出现在配置、设置页与余额查询里。 */
   readonly id: BuiltinServiceId;
-  /** 设置页显示名。 */
-  readonly label: string;
+  /** 显示名，按宠物语言各一份；取用走 {@link serviceLabel}。 */
+  readonly label: Readonly<Record<PetLang, string>>;
   /** 该家的凭据键名。 */
   readonly keyName: KeyName;
   /** 对话协议。 */
@@ -58,14 +62,14 @@ export interface ServiceDef {
 export const BUILTIN_SERVICES: readonly ServiceDef[] = [
   {
     id: 'deepseek-official',
-    label: 'DeepSeek 官方',
+    label: { zh: 'DeepSeek 官方', en: 'DeepSeek (official)' },
     keyName: 'DEEPSEEK_API_KEY',
     protocol: 'openai-compatible',
     baseUrl: 'https://api.deepseek.com',
   },
   {
     id: 'opencode-go',
-    label: 'opencode Go',
+    label: { zh: 'opencode Go', en: 'opencode Go' },
     keyName: 'OPENCODE_GO_API_KEY',
     protocol: 'openai-compatible',
     baseUrl: 'https://opencode.ai/inference/go/openai/v1',
@@ -76,7 +80,7 @@ export const BUILTIN_SERVICES: readonly ServiceDef[] = [
   },
   {
     id: 'commandcode',
-    label: 'commandcode',
+    label: { zh: 'commandcode', en: 'commandcode' },
     keyName: 'COMMANDCODE_API_KEY',
     protocol: 'openai-compatible',
     baseUrl: 'https://api.commandcode.ai/provider/v1',
@@ -116,10 +120,11 @@ export function serviceKeyName(service: string): KeyName {
 /**
  * 取服务商显示名。
  * @param service - 服务商 id。
- * @returns 内置服务的中文名；自定义与未知值为「自定义」。
+ * @param lang - 显示语言；缺省为进程内当前语言，命令行输出固定传 zh。
+ * @returns 内置服务的显示名；自定义与未知值为「自定义」。
  */
-export function serviceLabel(service: string): string {
-  return builtinService(service)?.label ?? '自定义';
+export function serviceLabel(service: string, lang: PetLang = getPetLang()): string {
+  return pickLang(builtinService(service)?.label ?? CUSTOM_LABEL, lang);
 }
 
 /** 地址归一：去首尾空白与尾斜杠，再抹掉末尾的版本段，供「是否同一家」比较。 */

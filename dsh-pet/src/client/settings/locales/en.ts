@@ -15,6 +15,9 @@ export const en: Record<Key, string> = {
   avatarChange: 'Change',
   avatarUploading: 'Uploading…',
   avatarUploaded: 'Avatar updated',
+  avatarUploadFailed: 'Upload failed',
+  avatarUploadFailedHttp: 'Upload failed (HTTP {status})',
+  avatarResizeUnsupported: 'This browser cannot resize this image',
   petCardHint:
     'Per-pet settings: name / size / display / corner / offsets / the four feature switches. Click "Save" at the bottom to apply instantly.',
   globalTitle: 'Global switches',
@@ -116,6 +119,7 @@ export const en: Record<Key, string> = {
   logFile: 'Log file (for troubleshooting; safe to clear)',
   logFileNote:
     'The DSH desktop app has no console, so every runtime log of the plugin (startup, desktop pet crashes/restarts, errors and warnings) goes into this single file — attach it when reporting a problem. It is capped at 1 MB; once full, only the latest 512 KB is kept.',
+  labelValue: '{label}: {value}',
   saved: 'Saved — the pets updated instantly.',
   loadError: 'Failed to load config',
   saveError:
@@ -134,6 +138,7 @@ export const en: Record<Key, string> = {
     '"{entry}" has only this pet left — deleting it would remove the whole kind. Delete the pet pack files to remove it entirely.',
   savePartial:
     'Main pets saved, but {names} could not be written back: check that the pack config is valid and the directory is writable.',
+  listSeparator: ', ',
   notifyToggle: 'System notifications',
   notifyToggleHint:
     'OS-level toasts (bottom-right of the desktop) for conversation completion, failures, permission requests, and questions. By default they only appear while this window is unfocused.',
@@ -182,6 +187,7 @@ export const en: Record<Key, string> = {
   voiceNameLabel: 'Voice',
   voiceNameHint:
     'Which voice reads the text. Voices come from the synthesis implementation; more appear when another implementation is installed.',
+  voiceTagged: '{name} ({tag})',
   memoryTitle: 'Long-term memory',
   memoryHint:
     'Which memory backend handles chats. The address and token below belong to PowerContext and are hidden for other backends.',
@@ -211,6 +217,13 @@ export const en: Record<Key, string> = {
   menuReset: 'Restore defaults',
   menuDesktop: 'Desktop',
   menuGrip: 'Drag to reorder',
+  languageTitle: 'Language',
+  languageHint:
+    'Which language the pet speaks and shows: menus, bubbles, notifications, the todo panel, desktop windows, this settings section and the pet chat panel. "Follow DSH" matches DSH’s language setting (anything other than Chinese uses English); picking Chinese or English stops following DSH. Written to the user config with "Save".',
+  languageLabel: 'Pet language',
+  'language.auto': 'Follow DSH',
+  'language.zh': '中文',
+  'language.en': 'English',
   environmentTitle: 'Location',
   environmentHint: 'Which city the weather is looked up for. Changes are written with "Save".',
   environmentCityLabel: 'City',
@@ -307,6 +320,8 @@ export const en: Record<Key, string> = {
   invalidChatImageLimit: 'Check the chat image limit: it must be a number ≥ 0 (0 = no limit).',
   notifyTest: 'Test notification',
   notifyTestOk: 'Test notification sent — check the bottom-right of your desktop.',
+  notifyTestTitle: 'Test notification',
+  notifyTestBody: '[dsh-pet] System notifications are ready.',
   notifyDenyUnsupported: 'System notifications are not supported in this environment (no Notification API).',
   notifyDenyBlocked: 'Notification permission is blocked by the browser.',
   notifyDenyRejected: 'You chose "Block" in the permission prompt.',

@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
+import { resetPetLang, setPetLang } from '../../shared/lang.ts';
 import { createDshSpeechProvider, DSH_SPEECH_PROVIDER_ID, ensureDshSpeechProvider } from './builtin-dsh.ts';
 import { resetSpeechProviders, resolveSpeechProvider } from './speech-registry.ts';
 import { SpeechUnavailableError, validateSpeechProvider, type SpeechProvider } from './speech-types.ts';
@@ -125,4 +126,16 @@ test('ensureDshSpeechProvider：复位后可重新登记', () => {
   assert.equal(resolveSpeechProvider(DSH_SPEECH_PROVIDER_ID), undefined);
   ensureDshSpeechProvider({ speechToText: () => makeSpeech().service });
   assert.equal(resolveSpeechProvider(DSH_SPEECH_PROVIDER_ID)?.id, DSH_SPEECH_PROVIDER_ID);
+});
+
+test('展示名随语言：读的时候现取，不必重新注册', () => {
+  ensureDshSpeechProvider({ speechToText: () => undefined });
+  const provider = resolveSpeechProvider(DSH_SPEECH_PROVIDER_ID);
+  assert.equal(provider?.name, 'DSH 语音插件');
+  setPetLang('en');
+  try {
+    assert.equal(provider?.name, 'DSH voice input plugin');
+  } finally {
+    resetPetLang();
+  }
 });

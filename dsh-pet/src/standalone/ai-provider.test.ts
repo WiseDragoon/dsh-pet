@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { createStandaloneAi } from './ai-provider.ts';
 import { isolatedFetch } from './ai-transport.ts';
 import { DEFAULT_AI_SETTINGS } from './ai-config.ts';
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 
 const silent = { info() {}, warn() {}, error() {}, debug() {} };
 /** 自定义服务商的基线 profile：各用例只改其中一项。 */
@@ -434,4 +435,25 @@ test('testConnection checks parameters and reports success or friendly error', a
       return new Response('Unauthorized', { status: 401 });
     },
   );
+});
+
+test('服务商显示名与连接测试的缺项提示随宠物语言：缺省中文，切 en 后英文', async () => {
+  try {
+    await fixture(
+      async (ai) => {
+        const labels = () =>
+          (ai.getSettings() as unknown as { services: Array<{ label: string }> }).services.map((entry) => entry.label);
+        assert.deepEqual(labels(), ['自定义', 'DeepSeek 官方', 'opencode Go', 'commandcode']);
+        setPetLang('en');
+        assert.deepEqual(labels(), ['Custom', 'DeepSeek (official)', 'opencode Go', 'commandcode']);
+        assert.deepEqual(await ai.testConnection({ baseUrl: '', model: 'm', apiKey: 'k' }), {
+          ok: false,
+          message: 'Enter the API address (Base URL) first',
+        });
+      },
+      async () => new Response(''),
+    );
+  } finally {
+    resetPetLang();
+  }
 });

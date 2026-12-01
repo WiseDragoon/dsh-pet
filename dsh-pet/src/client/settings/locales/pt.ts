@@ -15,6 +15,9 @@ export const pt: Record<Key, string> = {
   avatarChange: 'Trocar',
   avatarUploading: 'Enviando…',
   avatarUploaded: 'Avatar atualizado',
+  avatarUploadFailed: 'Falha no envio',
+  avatarUploadFailedHttp: 'Falha no envio (HTTP {status})',
+  avatarResizeUnsupported: 'Este navegador não consegue redimensionar esta imagem',
   petCardHint:
     'Ajustes por pet: nome / tamanho / exibição / posição / deslocamentos / os quatro interruptores. Clique em "Salvar" no fim para aplicar na hora.',
   globalTitle: 'Interruptores globais',
@@ -116,6 +119,7 @@ export const pt: Record<Key, string> = {
   logFile: 'Arquivo de log (para diagnóstico; pode ser limpo)',
   logFileNote:
     'O app desktop do DSH não tem console, então todo log de execução do plugin (inicialização, travamentos e reinícios do pet, erros e avisos) vai para este único arquivo — anexe-o ao relatar um problema. Limite de 1 MB por arquivo; ao encher, só os 512 KB mais recentes são mantidos.',
+  labelValue: '{label}: {value}',
   saved: 'Salvo — os pets atualizaram na hora.',
   loadError: 'Falha ao carregar a configuração',
   saveError:
@@ -135,6 +139,7 @@ export const pt: Record<Key, string> = {
     '"{entry}" tem só este pet — excluí-lo remove o tipo inteiro. Para remover de vez, apague os arquivos do pet pack.',
   savePartial:
     'Os pets principais foram salvos, mas {names} não pôde ser gravado: verifique se o config do pacote é válido e se a pasta permite escrita.',
+  listSeparator: ', ',
   notifyToggle: 'Notificações do sistema',
   notifyToggleHint:
     'Avisos do sistema (canto inferior direito do desktop) para fim de conversa, falhas, pedidos de permissão e perguntas. Por padrão, só enquanto esta janela está sem foco.',
@@ -182,6 +187,7 @@ export const pt: Record<Key, string> = {
     'Fala uma frase configurada de estado de trabalho quando uma tarefa termina, falha ou aguarda sua confirmação. Como as notificações do sistema, só fala enquanto você não está nesta página (outro aplicativo, sem foco, minimizado) — sem interromper enquanto você olha para a tela. Só a frase configurada é falada, nunca o detalhe da tarefa. Desligado por padrão.',
   voiceNameLabel: 'Voz',
   voiceNameHint: 'Qual voz lê o texto. As vozes vêm da implementação de síntese; mais aparecem ao instalar outra.',
+  voiceTagged: '{name} ({tag})',
   memoryTitle: 'Memória de longo prazo',
   memoryHint:
     'Qual implementação de memória atende o chat. O endereço e o token abaixo pertencem ao PowerContext e ficam ocultos nas outras.',
@@ -211,6 +217,13 @@ export const pt: Record<Key, string> = {
   menuReset: 'Restaurar',
   menuDesktop: 'Desktop',
   menuGrip: 'Arrastar para ordenar',
+  languageTitle: 'Idioma',
+  languageHint:
+    'Idioma em que o pet fala e mostra texto: menus, balões, notificações, o painel de tarefas, as janelas da área de trabalho, esta seção de configurações e o painel de chat do pet. "Seguir o DSH" usa o idioma configurado no DSH (qualquer idioma que não seja chinês usa inglês); ao escolher chinês ou inglês, deixa de seguir o DSH. Gravado com "Salvar".',
+  languageLabel: 'Idioma do pet',
+  'language.auto': 'Seguir o DSH',
+  'language.zh': '中文',
+  'language.en': 'English',
   environmentTitle: 'Ambiente e localização',
   environmentHint: 'Qual cidade é usada para a previsão do tempo. As alterações são gravadas com «Salvar».',
   environmentCityLabel: 'Cidade',
@@ -308,6 +321,8 @@ export const pt: Record<Key, string> = {
   invalidChatImageLimit: 'Revise o limite de imagens na conversa: precisa ser um número ≥ 0 (0 = sem limite).',
   notifyTest: 'Testar notificação',
   notifyTestOk: 'Notificação de teste enviada — veja o canto inferior direito do desktop.',
+  notifyTestTitle: 'Notificação de teste',
+  notifyTestBody: '[dsh-pet] As notificações do sistema estão prontas.',
   notifyDenyUnsupported: 'Este ambiente não suporta notificações do sistema (sem API Notification no navegador).',
   notifyDenyBlocked: 'A permissão de notificação está marcada como bloqueada pelo navegador.',
   notifyDenyRejected: 'Você escolheu "Bloquear" na janela de permissão.',

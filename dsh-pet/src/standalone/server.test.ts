@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { createServer, request as httpRequest } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import type { RegisteredRoute, StandaloneLogger } from './context.ts';
 import { createRequestListener, listenStandaloneServer } from './server.ts';
 import { createRequestSecurity } from './request-security.ts';
@@ -515,4 +516,28 @@ test('bounded body replay preserves plugin readBody; chunked and stalled inputs 
   } finally {
     await server.close();
   }
+});
+
+describe('createRequestListener —— 返回给页面的文案随宠物语言', () => {
+  test('英文：500、404、405 的正文与设置页外壳都是英文', () => {
+    setPetLang('en');
+    try {
+      const exploding: RegisteredRoute = {
+        kind: 'prefix',
+        path: '/dsh-pet-7340',
+        handler: () => {
+          throw new Error('boom');
+        },
+      };
+      const listener = createRequestListener({ routes: [exploding], logger: silent, security });
+      assert.deepEqual(JSON.parse(call(listener, '/dsh-pet-7340/config').body()), {
+        error: 'The local service cannot handle the request right now',
+      });
+      assert.equal(call(listener, '/nope').body(), 'dsh-pet-standalone: no matching route (registered: /dsh-pet-7340)');
+      assert.deepEqual(JSON.parse(call(listener, '/health', 'POST').body()), { error: 'Only GET is supported' });
+      assert.match(call(listener, '/standalone-ai/').body(), /<html lang="en-US">/);
+    } finally {
+      resetPetLang();
+    }
+  });
 });

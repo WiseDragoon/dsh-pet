@@ -8,11 +8,13 @@
 import { ROUTE_PATH } from '../shared/constants.ts';
 import { avatarUrl } from '../shared/avatar.ts';
 import { DEFAULT_FONT } from '../shared/fonts.ts';
+import type { LanguageSetting } from '../shared/lang.ts';
 import type { MemoryConfig } from '../shared/memory.ts';
 import { DEFAULT_PHYSICS } from '../shared/physics.ts';
 import type { FontConfig, ModelSelection, PhysicsParams, Weights } from '../shared/types.ts';
 import type { FunctionComponent } from 'react';
 import { requestNotificationPermission } from './notify.ts';
+import { onPetTextChange } from './lang-sync.ts';
 import { injectSettingsCss } from './settings/css.ts';
 import { type Feedback, makeActions } from './settings/actions.ts';
 import { petBridge } from './settings/bridge.ts';
@@ -21,6 +23,7 @@ import { type DialogState, makeDialog } from './settings/dialog.ts';
 import { makeEnvironmentCard } from './settings/environment-card.ts';
 import { makeFontCard } from './settings/font-card.ts';
 import { makeGlobalCard, type GlobalFlagKey, type GlobalFlags } from './settings/global-card.ts';
+import { makeLanguageCard } from './settings/language-card.ts';
 import { makeMenuCard } from './settings/menu-card.ts';
 import { makeLoadStatus } from './settings/load-status.ts';
 import { makeMemoryCard } from './settings/memory-card.ts';
@@ -80,6 +83,7 @@ export function makePetConfigSection(
   const KindTabs = makeKindTabs({ h, t });
   const PetCard = makePetCard(rt);
   const GlobalCard = makeGlobalCard(rt);
+  const LanguageCard = makeLanguageCard(rt);
   const MenuCard = makeMenuCard(rt);
   const EnvironmentCard = makeEnvironmentCard(rt);
   const MemoryCard = makeMemoryCard(rt);
@@ -127,6 +131,10 @@ export function makePetConfigSection(
 
     // 说明气泡：挂 body 摆位（伪元素会被窗口边缘与滚动容器裁掉），随页面卸载一起拆。
     useEffect(() => attachTipLayer(), []);
+
+    // 配置强制了宠物语言时本页文案取自宠物字典，DSH 不知道它变了：语言或强制与否一变就自己重绘一次。
+    const [, setTextTick] = useState(0);
+    useEffect(() => onPetTextChange(() => setTextTick((tick) => tick + 1)), []);
 
     // 音色列表：与配置无关的一次性拉取，失败留空即可（下拉会只显示当前值）。
     // 宿主按 provider 分组返回；这里拍平成一维并带上组名，由下拉渲染成 optgroup 式的分隔标题。
@@ -229,6 +237,8 @@ export function makePetConfigSection(
     const [memoryProviders, setMemoryProviders] = useState<{ id: string; name: string }[]>([]);
     // 天气城市覆盖（全局，只读 main）：空串是有效值 = 跟随 IP 自动定位，所以初值就是空串。
     const [environmentCity, setEnvironmentCity] = useState('');
+    // 宠物语言（全局，只读 main）：初值 auto 是内置默认，加载后由成品值覆盖；随「保存」整包写入。
+    const [language, setLanguage] = useState<LanguageSetting>('auto');
     // 物理参数（全局）：只改本地状态，随「保存」整包写入；初值仅占位，成品加载成功后才允许编辑与保存。
     const [physics, setPhysics] = useState<PhysicsParams>({ ...DEFAULT_PHYSICS });
     // 字体（全局默认）：与 physics 同一套语义；初值仅占位，成品加载成功后才允许编辑与保存。
@@ -275,6 +285,7 @@ export function makePetConfigSection(
         if (patch.speechProvider !== undefined) setSpeechProvider(patch.speechProvider);
         if (patch.memory !== undefined) setMemory(patch.memory);
         if (patch.environmentCity !== undefined) setEnvironmentCity(patch.environmentCity);
+        if (patch.language !== undefined) setLanguage(patch.language);
         if (patch.physics !== undefined) setPhysics(patch.physics);
         if (patch.font !== undefined) setFont(patch.font);
         if (patch.animationWeights !== undefined) setWeights(patch.animationWeights);
@@ -313,7 +324,8 @@ export function makePetConfigSection(
       setAvatarBusy(true);
       void (async () => {
         try {
-          const result = await uploadPetAvatar(assetRoot, file);
+          // 带上本页的 t：失败文案与设置页同一来源（跟随 DSH 的语言，配置强制时取宠物语言）
+          const result = await uploadPetAvatar(assetRoot, file, t);
           if (!result.ok) {
             setMsg({ kind: 'err', text: result.message });
             return;
@@ -411,6 +423,7 @@ export function makePetConfigSection(
         ...(memory.provider === '' || memory.powercontext.endpoint === '' ? {} : { memory }),
         // 城市覆盖与上面两项不同：空串是有效值（= 恢复自动定位），必须照常提交
         environmentCity,
+        language,
         physics,
         whisperModel,
         chatModel,
@@ -487,6 +500,7 @@ export function makePetConfigSection(
           onRemove: requestRemove,
         }),
         h(GlobalCard, { busy, values: globalFlags, onChange: setGlobalFlag }),
+        h(LanguageCard, { busy, value: language, onChange: setLanguage }),
         h(VoiceCard, {
           busy,
           enabled: voiceEnabled,

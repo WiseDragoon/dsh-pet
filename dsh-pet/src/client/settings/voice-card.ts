@@ -92,6 +92,7 @@ export function makeVoiceCard(
                 label: t('voiceNameLabel'),
                 value: props.voiceName,
                 options: props.voices,
+                tagFormat: t('voiceTagged'),
                 disabled: props.busy,
                 onChange: props.onVoiceChange,
               }),

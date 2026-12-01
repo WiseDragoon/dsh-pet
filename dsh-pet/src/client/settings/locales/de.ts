@@ -15,6 +15,9 @@ export const de: Record<Key, string> = {
   avatarChange: 'Ändern',
   avatarUploading: 'Wird hochgeladen…',
   avatarUploaded: 'Avatar aktualisiert',
+  avatarUploadFailed: 'Hochladen fehlgeschlagen',
+  avatarUploadFailedHttp: 'Hochladen fehlgeschlagen (HTTP {status})',
+  avatarResizeUnsupported: 'Dieser Browser kann das Bild nicht verkleinern',
   petCardHint:
     'Einstellungen pro Pet: Name / Größe / Anzeige / Position / Offsets / die vier Funktionsschalter. Nach dem Ändern unten auf „Speichern" klicken – gilt sofort.',
   globalTitle: 'Globale Schalter',
@@ -116,6 +119,7 @@ export const de: Record<Key, string> = {
   logFile: 'Protokolldatei (für die Fehlersuche; kann geleert werden)',
   logFileNote:
     'Die Desktop-Version hat keine Konsole, daher gehen alle Laufzeitprotokolle des Plugins (Start, Absturz/Neustart des Desktop-Pets, Fehler und Warnungen) in diese eine Datei; bitte bei Problemmeldungen anhängen. Maximal 1 MB pro Datei, danach bleiben nur die letzten 512 KB erhalten.',
+  labelValue: '{label}: {value}',
   saved: 'Gespeichert – die Pets gelten sofort.',
   loadError: 'Konfiguration konnte nicht geladen werden',
   saveError:
@@ -135,6 +139,7 @@ export const de: Record<Key, string> = {
     '„{entry}" hat nur noch dieses eine Pet – beim Löschen verschwindet die ganze Art. Zum vollständigen Entfernen die Pet-Pack-Dateien löschen.',
   savePartial:
     'Haupt-Pets gespeichert, aber {names} konnten nicht zurückgeschrieben werden: Prüfen Sie, ob die Pack-Konfiguration gültig und das Verzeichnis beschreibbar ist.',
+  listSeparator: ', ',
   notifyToggle: 'Systembenachrichtigungen',
   notifyToggleHint:
     'System-Toasts (unten rechts auf dem Desktop) bei Abschluss einer Konversation, Fehlern, Berechtigungsanfragen und Rückfragen. Standardmäßig nur, wenn das Fenster nicht fokussiert ist.',
@@ -183,6 +188,7 @@ export const de: Record<Key, string> = {
   voiceNameLabel: 'Stimme',
   voiceNameHint:
     'Welche Stimme den Text liest. Stimmen stammen von der Synthese-Implementierung; weitere erscheinen mit weiteren Implementierungen.',
+  voiceTagged: '{name} ({tag})',
   memoryTitle: 'Langzeitgedächtnis',
   memoryHint:
     'Welche Speicher-Implementierung den Chat bedient. Adresse und Token unten gehören zu PowerContext und werden bei anderen Implementierungen ausgeblendet.',
@@ -212,6 +218,13 @@ export const de: Record<Key, string> = {
   menuReset: 'Standard wiederherstellen',
   menuDesktop: 'Desktop',
   menuGrip: 'Zum Sortieren ziehen',
+  languageTitle: 'Sprache',
+  languageHint:
+    'In welcher Sprache das Pet spricht und Text anzeigt: Menüs, Sprechblasen, Benachrichtigungen, To-do-Panel, Desktop-Fenster, dieser Einstellungsbereich und das Chat-Panel des Pets. „DSH folgen“ übernimmt die Spracheinstellung von DSH (jede Sprache außer Chinesisch ergibt Englisch); wer Chinesisch oder Englisch wählt, folgt DSH nicht mehr. Wird mit „Speichern“ geschrieben.',
+  languageLabel: 'Sprache des Pets',
+  'language.auto': 'DSH folgen',
+  'language.zh': '中文',
+  'language.en': 'English',
   environmentTitle: 'Umgebung und Standort',
   environmentHint: 'Für welche Stadt das Wetter abgefragt wird. Änderungen werden mit „Speichern“ geschrieben.',
   environmentCityLabel: 'Stadt',
@@ -307,6 +320,8 @@ export const de: Record<Key, string> = {
   invalidChatImageLimit: 'Bitte das Limit für Chat-Bilder prüfen: Zahl ≥ 0 erforderlich (0 = keine Grenze).',
   notifyTest: 'Testbenachrichtigung',
   notifyTestOk: 'Testbenachrichtigung gesendet – bitte unten rechts auf dem Desktop prüfen.',
+  notifyTestTitle: 'Testbenachrichtigung',
+  notifyTestBody: '[dsh-pet] Systembenachrichtigungen sind bereit.',
   notifyDenyUnsupported:
     'Systembenachrichtigungen werden in dieser Umgebung nicht unterstützt (keine Notification-API).',
   notifyDenyBlocked: 'Die Benachrichtigungsberechtigung ist im Browser blockiert.',

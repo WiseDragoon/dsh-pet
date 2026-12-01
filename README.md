@@ -1,5 +1,7 @@
 # dsh-pet 🐾
 
+**中文** | [English](README.en.md)
+
 <p align="center">
   <a href="https://www.npmjs.com/package/dsh-pet"><img alt="npm version" src="https://img.shields.io/npm/v/dsh-pet?label=npm&color=blue"></a>
   <a href="https://www.npmjs.com/package/dsh-pet"><img alt="npm monthly downloads" src="https://img.shields.io/npm/dm/dsh-pet?label=%E6%9C%88%E4%B8%8B%E8%BD%BD&color=brightgreen"></a>
@@ -62,6 +64,7 @@ AI 生成动画的配方     源视频 → 透明动画的管线    运行在 DS
 - **右键菜单**：换动画、开聊、回到原位、打开 DSH / 网站、重载配置。
 - **吃白饭（仅网页版）**：内置玩法「吃白饭」只在浏览器端可用，桌面模式与独立模式的右键菜单里没有这一项。
 - **其他**：点击音效、系统托盘与每只宠物的显示位置。
+- **中英双语**：菜单、气泡、通知、台词与发给模型的提示词都有中文与英文两套，默认跟随 DSH 的语言设置；也可在设置页「语言」卡里固定为中文或 English。
 
 各项能力的详细说明见 **[FEATURES.md](FEATURES.md)**；配置（大小 / 位置 / 多开 / 物理 / 模型 / 人设 / 宠物种类）见 **[CONFIG.md](CONFIG.md)**。
 
@@ -296,7 +299,7 @@ AI 提示词 → 绿幕视频 → 透明动画 → 插件，换角色、换动�
 只列代码与发布相关目录；素材链的 video / scripts / step / pr 见 [MAKE-YOUR-OWN-PET.md](MAKE-YOUR-OWN-PET.md) 的 ② 章节（gitignore 的本地目录不列）：
 
 ```
-├── README.md  INSTALL.md  FEATURES.md  MAKE-YOUR-OWN-PET.md  CONFIG.md  API.md  CORDIS.md  openapi.yaml   # 说明 / 安装 / 功能详解 / 宠物制作指南 / 配置 / HTTP 接口 / Cordis 服务 / OpenAPI 规范
+├── README.md  INSTALL.md  FEATURES.md  MAKE-YOUR-OWN-PET.md  CONFIG.md  API.md  CORDIS.md  openapi.yaml   # 说明 / 安装 / 功能详解 / 宠物制作指南 / 配置 / HTTP 接口 / Cordis 服务 / OpenAPI 规范（英文版：*.en.md、openapi.en.yaml）
 ├── prompts/           # ① 动画生成提示词配方（绿幕规范 + 按秒分解）
 ├── assets/            # 仓库展示用截图
 ├── tools/             # 开发工具：API 调试页、cordis-probe mock 服务商、DPI 探针
@@ -309,10 +312,13 @@ AI 提示词 → 绿幕视频 → 透明动画 → 插件，换角色、换动�
 │   │   └── standalone/ # 独立模式 CLI（不依赖 DSH 直接跑桌宠）
 │   ├── lib/            # 构建产物（npm run build 生成，不入库）
 │   ├── runtime/        # 桌面模式运行壳（Electron 透明窗）
-│   ├── assets/         # webm 动画 / preview GIF / 字体 / 图标 / config.jsonc 默认配置
+│   ├── assets/         # webm 动画 / preview GIF / 字体 / 图标 / config.jsonc 与 config.en.jsonc 中英默认配置
+│   ├── locale/         # 插件管理页的中英标题与说明（zh.json / en.json）
 │   └── scripts/        # 构建、发布与开发脚本
 └── LICENSE             # MIT
 ```
+
+界面文案按 zh / en 两份并排放在各模块的 `locales/` 目录里（如 `src/shared/locales/`、`src/host/locales/`、`src/client/locales/`）：中文那份是键集真源，英文必须同键，由类型检查保证。
 
 ## 相关项目
 

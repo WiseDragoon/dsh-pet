@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import { queryBalance, registerBalanceProvider, type BalanceResult, type BalanceSuccess } from './balance/index.ts';
 
 const success = (provider: string): BalanceSuccess => ({
@@ -84,4 +85,16 @@ test('external query synchronous failures retain their existing fetch-error resu
     reason: 'fetch-error',
     message: 'provider failed immediately',
   });
+});
+
+test('超时说明按超时那一刻的语言：英文', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  setPetLang('en');
+  t.after(resetPetLang);
+  const dispose = registerBalanceProvider({ id: 'timeout-english', fetch: () => new Promise(() => {}) });
+  t.after(dispose);
+  const pending = queryBalance('timeout-english', async () => undefined);
+  t.mock.timers.tick(20_000);
+  const result = await pending;
+  assert.equal(result.ok === false && result.message, 'Balance query timed out (20 s); please try again later');
 });

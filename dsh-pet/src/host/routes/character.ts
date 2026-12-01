@@ -9,6 +9,7 @@
 import { join } from 'node:path';
 import { isValidPetId } from '../config.ts';
 import { MIME, resolveExisting } from '../http.ts';
+import { apiText } from '../locales/index.ts';
 import { PACKAGE_ROOT } from '../paths.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
 import type { RouteResult } from '../http.ts';
@@ -38,7 +39,7 @@ export async function handleCharacterRoutes(deps: PetRouteDeps, input: RouteInpu
   // 参数叫 root 而不是 pet：这里要的是素材根（目录前缀），不是 pets[].id（同 /logo 与 /pet-avatar）。
   const assetRoot = (input.url.searchParams.get('root') ?? '').trim();
   if (assetRoot === '') {
-    return { kind: 'text', status: 400, body: 'dsh-pet: expected /dsh-pet-7340/character?root=<素材根>' };
+    return { kind: 'text', status: 400, body: apiText('character.rootMissing') };
   }
   // 素材根是标识符不是路径片段：含分隔符/保留字符即拒，早于任何路径拼接。
   if (!isValidPetId(assetRoot)) return { kind: 'text', status: 400, body: 'dsh-pet: invalid asset root' };

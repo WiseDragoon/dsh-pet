@@ -17,6 +17,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import {
   LOCK_DEFAULT_TTL_MS,
   LOCK_MAX_TTL_MS,
@@ -344,5 +345,49 @@ describe('LockStore —— 第三方之间不互相抢占', () => {
     if (b.ok || b.reason !== 'locked') throw new Error('应当是 locked');
     assert.equal(b.expiresAt, a.expiresAt);
     assert.deepEqual(store.gate('main', a.lockId), { ok: true }, 'A 的锁不受影响');
+  });
+});
+
+describe('LockStore —— 回执说明的语言', () => {
+  test('中文：缺锁、ttl 与 cause 说明逐字不变', () => {
+    const { store, advance } = makeStore();
+    const held = store.acquire({ petId: 'main' });
+    if (!held.ok) throw new Error('应当取锁成功');
+    const gate = store.gate('main', '');
+    assert.equal(gate.ok === false && gate.message, '这只桌宠正被占用，必须带 lock=<lockId>');
+    const ttl = store.acquire({ petId: 'other', ttl: 1 });
+    assert.equal(
+      ttl.ok === false && ttl.message,
+      `ttl 必须是 ${LOCK_MIN_TTL_MS}~${LOCK_MAX_TTL_MS} 之间的有限数字（毫秒）`,
+    );
+    advance(LOCK_DEFAULT_TTL_MS + 1);
+    const lost = store.gate('main', held.lockId);
+    assert.equal(lost.ok === false && lost.message, '占用已过期（没有及时续期）');
+  });
+
+  test('英文：同一批回执按英文说明，取值上下限照常代入', () => {
+    setPetLang('en');
+    try {
+      const { store } = makeStore();
+      const held = store.acquire({ petId: 'main' });
+      if (!held.ok) throw new Error('应当取锁成功');
+      const gate = store.gate('main', '');
+      assert.equal(gate.ok === false && gate.message, 'This pet is occupied; pass lock=<lockId>');
+      const again = store.acquire({ petId: 'main' });
+      assert.equal(again.ok === false && again.message, 'This pet is already occupied');
+      const ttl = store.acquire({ petId: 'other', ttl: 1 });
+      assert.equal(
+        ttl.ok === false && ttl.message,
+        `ttl must be a finite number between ${LOCK_MIN_TTL_MS} and ${LOCK_MAX_TTL_MS} (ms)`,
+      );
+      const released = store.release({ petId: 'main', force: true });
+      assert.equal(released.ok, true);
+      const lost = store.gate('main', held.lockId);
+      assert.equal(lost.ok === false && lost.message, 'The user took over the pet (drag / click / hide / close)');
+      const both = store.release({ petId: 'main', lockId: 'x', force: true });
+      assert.equal(both.ok === false && both.message, 'Give only one of lockId and force');
+    } finally {
+      resetPetLang();
+    }
   });
 });

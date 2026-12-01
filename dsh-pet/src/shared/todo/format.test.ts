@@ -4,18 +4,20 @@
  * 全部用本地时间构造用例（`new Date(y, m, d, h, min)`），因此换时区跑也稳定。
  * 跑法：node --experimental-strip-types --test src/shared/todo/format.test.ts
  */
-import { describe, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
   dueLabel,
   formatDateTimeLocal,
   metaLabel,
+  monthNameOf,
   parseDateTimeLocal,
   remainingLabel,
   spanText,
   todoUrgency,
 } from './format.ts';
+import { resetPetLang, setPetLang } from '../lang.ts';
 import type { TodoItem } from './types.ts';
 
 /** 基准时刻：2026-10-29（周四）09:30 本地时间。 */
@@ -108,5 +110,48 @@ describe('datetime-local 互转', () => {
     assert.equal(parseDateTimeLocal('明天'), null);
     assert.equal(parseDateTimeLocal('2026-02-30T09:00'), null);
     assert.equal(parseDateTimeLocal('2026-13-01T09:00'), null);
+  });
+});
+
+describe('英文界面 —— 同一套口径换成英文', () => {
+  afterEach(() => resetPetLang());
+
+  test('时长：单复数分开，最小一分钟', () => {
+    setPetLang('en');
+    assert.equal(spanText(0), '1 minute');
+    assert.equal(spanText(25 * 60 * 1000), '25 minutes');
+    assert.equal(spanText(60 * 60 * 1000), '1 hour');
+    assert.equal(spanText(3 * 24 * 60 * 60 * 1000), '3 days');
+  });
+
+  test('到期：今天 / 明天 / 两天后起写星期名 / 一周后写月份缩写', () => {
+    setPetLang('en');
+    assert.equal(dueLabel(null, NOW), 'No due date');
+    assert.equal(dueLabel(new Date(2026, 9, 29, 18, 0).getTime(), NOW), 'Today 18:00');
+    assert.equal(dueLabel(new Date(2026, 9, 30, 9, 0).getTime(), NOW), 'Tomorrow 09:00');
+    // 2026-10-31 是周六：中文叫「后天」，英文没有对应的词，写星期名
+    assert.equal(dueLabel(new Date(2026, 9, 31, 8, 5).getTime(), NOW), 'Sat 08:05');
+    assert.equal(dueLabel(new Date(2026, 10, 2, 8, 0).getTime(), NOW), 'Mon 08:00');
+    assert.equal(dueLabel(new Date(2026, 10, 8, 8, 0).getTime(), NOW), 'Nov 8 08:00');
+  });
+
+  test('相对说法与列表副标题', () => {
+    setPetLang('en');
+    assert.equal(remainingLabel(NOW + 90 * 60 * 1000, NOW), '2 hours left');
+    assert.equal(remainingLabel(NOW - 2 * 60 * 60 * 1000, NOW), 'Overdue by 2 hours');
+    const dueAt = new Date(2026, 9, 29, 17, 30).getTime();
+    assert.equal(metaLabel(todo({ dueAt }), NOW), 'Today 17:30 · 8 hours left');
+    assert.equal(metaLabel(todo({ dueAt, done: true }), NOW), 'Done · Today 17:30');
+    assert.equal(metaLabel(todo({ done: true }), NOW), 'Done');
+    assert.equal(metaLabel(todo(), NOW), 'No due date');
+  });
+
+  test('月份名按语言出字；切回中文立刻生效（文案在调用时现取）', () => {
+    setPetLang('en');
+    assert.equal(monthNameOf(new Date(2026, 10, 8), 'long'), 'November');
+    assert.equal(monthNameOf(new Date(2026, 10, 8), 'short'), 'Nov');
+    setPetLang('zh');
+    assert.equal(spanText(0), '1分钟');
+    assert.equal(dueLabel(new Date(2026, 10, 8, 8, 0).getTime(), NOW), '11月8日 08:00');
   });
 });

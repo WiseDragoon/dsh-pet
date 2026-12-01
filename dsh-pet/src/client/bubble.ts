@@ -23,6 +23,7 @@ import {
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import type * as ReactNS from 'react';
 import type { jsx } from 'react/jsx-runtime';
+import { memeLabel } from '../shared/asset-labels.ts';
 import { ROUTE_PATH } from '../shared/constants.ts';
 import type { EnvState } from '../shared/state.ts';
 import { envBubbleView } from '../shared/env-view.ts';
@@ -418,7 +419,8 @@ export function makeWhisperBubble(rt: {
             className: MEME_IMG_CLASS,
             // 名称形态拼本页路由前缀；url 形态是完整地址，与本页 origin 无关。
             src,
-            alt: key || href,
+            // 替代文本用表情包的显示名（英文界面换成英文），url 形态没有名字就用地址。
+            alt: key ? memeLabel(key) : href,
           }),
           rowsToNodes(h, rows),
         ]

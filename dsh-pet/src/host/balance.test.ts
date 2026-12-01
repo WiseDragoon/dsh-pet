@@ -14,6 +14,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import {
   listBalanceProviders,
   matchBalanceProvider,
@@ -689,5 +690,40 @@ describe('注册表 —— 第三方 provider（register / list / match）', () 
       provider: 'plugin-unknown',
       reason: 'unsupported',
     });
+  });
+});
+
+describe('余额失败说明的语言（进余额气泡的次要行）', () => {
+  test('中文：缺账号服务与账号未登录逐字不变', async () => {
+    assert.deepEqual(await queryBalance('deepseek-account', async () => undefined), {
+      ok: false,
+      provider: 'deepseek-account',
+      reason: 'credential-missing',
+      message: '缺少账号服务（deepseek-account）',
+    });
+    assert.throws(() => parseAccountBalance(null, 'deepseek-account'), {
+      message: 'dsh-pet: 账号未登录（deepseek-account）',
+    });
+  });
+
+  test('英文：缺凭证、缺账号服务、报文缺字段与注册冲突都按英文说明', async () => {
+    setPetLang('en');
+    try {
+      const missing = await queryBalance('commandcode', async () => undefined);
+      assert.equal(missing.ok === false && missing.message, 'Missing credential COMMANDCODE_API_KEY');
+      const account = await queryBalance('deepseek-account', async () => undefined);
+      assert.equal(account.ok === false && account.message, 'Account service unavailable (deepseek-account)');
+      assert.throws(() => parseAccountBalance(null, 'deepseek-account'), {
+        message: 'dsh-pet: account not signed in (deepseek-account)',
+      });
+      assert.throws(() => parseCommandCode({}, undefined, {}, 'commandcode'), {
+        message: 'dsh-pet: commandcode response has no credits',
+      });
+      assert.throws(() => registerBalanceProvider({ id: 'commandcode', fetch: async () => ({}) as never }), {
+        message: 'Cannot override the built-in provider: commandcode',
+      });
+    } finally {
+      resetPetLang();
+    }
   });
 });

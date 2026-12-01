@@ -13,9 +13,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
+import { resetPetLang, setPetLang } from '../../shared/lang.ts';
 import { handleTodoRoutes } from './todos.ts';
 import { TodoStore } from '../todo/store.ts';
-import { TODO_BODY_MAX_BYTES } from '../todo/types.ts';
+import { TODO_BODY_MAX_BYTES, TODO_TEXT_MAX } from '../todo/types.ts';
 import type { RouteResult } from '../http.ts';
 import type { PetRouteDeps } from './types.ts';
 
@@ -167,5 +168,22 @@ describe('handleTodoRoutes —— 改与删', () => {
     const { status, obj } = asJson(await call('GET', 'todos/todo-1'));
     assert.equal(status, 405);
     assert.equal(obj.reason, 'method-not-allowed');
+  });
+});
+
+describe('handleTodoRoutes —— 失败说明的语言', () => {
+  test('中文逐字不变，英文按当前语言（上限照常代入）', async () => {
+    assert.equal(asJson(await call('PATCH', 'todos/nope', '{"done":true}')).obj.message, '没有这条待办');
+    setPetLang('en');
+    try {
+      assert.equal(asJson(await call('PATCH', 'todos/nope', '{"done":true}')).obj.message, 'No such todo');
+      assert.equal(asJson(await call('PATCH', 'todos/nope', '{}')).obj.message, 'Nothing to update');
+      const text = asJson(await call('POST', 'todos', JSON.stringify({ text: '' }))).obj.message;
+      assert.equal(text, `text must be a non-empty string of at most ${TODO_TEXT_MAX} characters`);
+      const due = asJson(await call('POST', 'todos', JSON.stringify({ text: 'a', dueAt: 'soon' }))).obj.message;
+      assert.equal(due, 'dueAt must be a millisecond timestamp or null');
+    } finally {
+      resetPetLang();
+    }
   });
 });

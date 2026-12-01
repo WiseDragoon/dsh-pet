@@ -8,6 +8,7 @@ export const fr: Record<Key, string> = {
   tabGuide: 'Discutez avec toutes les mascottes de bureau ; cliquez sur un onglet pour changer',
   loading: 'Chargement…',
   emptyNoPet: 'Aucune mascotte avec qui discuter',
+  petNameFallback: 'Mascotte',
   emptyNoChat: 'Pas encore de conversation',
   older: 'Charger les précédentes',
   olderEnd: 'Vous avez atteint le début',

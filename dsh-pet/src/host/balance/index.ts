@@ -8,6 +8,7 @@
  *
  * @module dsh-pet/src/host/balance/index
  */
+import { providerText } from '../locales/index.ts';
 import { BUILTIN_PROVIDERS, matchBalanceProvider } from './registry.ts';
 import type { AccountBalanceSnapshot, BalanceResult } from './types.ts';
 
@@ -57,7 +58,12 @@ export async function queryBalance(
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('余额查询超时（20 秒），请稍后重试')), PLUGIN_FETCH_TIMEOUT_MS);
+        // 文案在超时那一刻现取：查询途中切了语言，气泡也按新语言说
+        const seconds = PLUGIN_FETCH_TIMEOUT_MS / 1000;
+        timer = setTimeout(
+          () => reject(new Error(providerText('balance.timeout', { seconds }))),
+          PLUGIN_FETCH_TIMEOUT_MS,
+        );
         timer.unref();
       });
       // 超时只结束宿主等待，不宣称取消第三方请求；迟到结果由 race 丢弃。
@@ -73,10 +79,16 @@ export async function queryBalance(
   let key = '';
   if (def.credential.mode === 'ref') {
     const resolved = await resolveKey(def.credential.ref);
-    if (!resolved) return failed(provider, 'credential-missing', '缺少凭证 ' + def.credential.ref);
+    if (!resolved) {
+      return failed(
+        provider,
+        'credential-missing',
+        providerText('balance.credentialMissing', { ref: def.credential.ref }),
+      );
+    }
     key = resolved;
   } else if (!resolveAccount) {
-    return failed(provider, 'credential-missing', '缺少账号服务（' + provider + '）');
+    return failed(provider, 'credential-missing', providerText('balance.accountMissing', { provider }));
   }
 
   try {

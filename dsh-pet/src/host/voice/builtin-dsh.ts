@@ -5,6 +5,7 @@
  * 必须包成工厂：宿主服务要惰性取，没装语音输入插件时取不到。
  * @module dsh-pet/src/host/voice/builtin-dsh
  */
+import { providerText } from '../locales/index.ts';
 import { registerSpeechProvider, resolveSpeechProvider } from './speech-registry.ts';
 import { SpeechUnavailableError, type SpeechProvider } from './speech-types.ts';
 
@@ -39,7 +40,10 @@ interface SpeechToTextLike {
 export function createDshSpeechProvider(deps: { speechToText: () => unknown }): SpeechProvider {
   return {
     id: DSH_SPEECH_PROVIDER_ID,
-    name: 'DSH 语音插件',
+    // getter：注册表出目录时现读，设置页下拉随语言切换
+    get name() {
+      return providerText('speech.dsh.name');
+    },
     async transcribe({ audio, signal }) {
       const speech = deps.speechToText() as SpeechToTextLike | undefined;
       if (speech === undefined || typeof speech.transcribe !== 'function') {

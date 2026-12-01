@@ -5,6 +5,7 @@
  * 所有文本都走 textContent，页面里不拼 HTML 字符串，避免配置值被当成标记执行。
  * @module dsh-pet/src/standalone/settings-page/script/widgets
  */
+import { jsText } from '../translate.ts';
 
 /** 生成控件层片段。 */
 export function widgetsScript(): string {
@@ -106,17 +107,17 @@ function tabButton(text, selected, onClick) {
 }
 
 function cornerLabel(corner) {
-  if (corner === 'top-left') return '左上角';
-  if (corner === 'top-right') return '右上角';
-  if (corner === 'bottom-left') return '左下角';
-  return '右下角';
+  if (corner === 'top-left') return ${jsText('corner.top-left')};
+  if (corner === 'top-right') return ${jsText('corner.top-right')};
+  if (corner === 'bottom-left') return ${jsText('corner.bottom-left')};
+  return ${jsText('corner.bottom-right')};
 }
 
 function displayLabel(display) {
-  if (display === 'web') return '仅浏览器';
-  if (display === 'desktop') return '仅桌面';
-  if (display === 'both') return '两者都显示';
-  return '都不显示';
+  if (display === 'web') return ${jsText('display.web')};
+  if (display === 'desktop') return ${jsText('display.desktop')};
+  if (display === 'both') return ${jsText('display.both')};
+  return ${jsText('display.none')};
 }
 
 function clampNumber(value, min, max, fallback) {

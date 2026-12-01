@@ -4,12 +4,13 @@
  */
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
+import { resetPetLang, setPetLang } from '../../shared/lang.ts';
 import {
   createDeepseekTtsProvider,
   DEEPSEEK_TTS_PROVIDER_ID,
   ensureDeepseekTtsProvider,
 } from './builtin-deepseek-tts.ts';
-import { resetVoiceProviders, resolveVoice } from './registry.ts';
+import { listCatalog, resetVoiceProviders, resolveVoice } from './registry.ts';
 import { validateVoiceProvider } from './types.ts';
 
 /** 一次被替换掉的 fetch 调用。 */
@@ -105,4 +106,25 @@ test('ensure：注册一次，重复调用不覆盖', () => {
   assert.equal(first?.provider.name, 'DeepSeek');
   ensureDeepseekTtsProvider({ resolveKey: async () => 'other' });
   assert.equal(resolveVoice(`${DEEPSEEK_TTS_PROVIDER_ID}/stella`)?.provider, first?.provider);
+});
+
+test('音色展示名随语言：目录现读名字与标签', () => {
+  ensureDeepseekTtsProvider({ resolveKey: async () => 'k' });
+  const voicesOf = () =>
+    listCatalog()
+      .providers.find((group) => group.id === DEEPSEEK_TTS_PROVIDER_ID)
+      ?.voices.map((v) => [v.name, v.tag]);
+  assert.deepEqual(voicesOf(), [
+    ['海星', '女声'],
+    ['暗潮', '男声'],
+  ]);
+  setPetLang('en');
+  try {
+    assert.deepEqual(voicesOf(), [
+      ['Stella', 'Female'],
+      ['Tide', 'Male'],
+    ]);
+  } finally {
+    resetPetLang();
+  }
 });

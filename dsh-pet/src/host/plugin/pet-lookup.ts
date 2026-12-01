@@ -7,10 +7,11 @@
  */
 import { LockStore } from '../lock.ts';
 import { PoseStore } from '../pose.ts';
-import { SURFACE_TEXT, displayCovers, normalizeSurface, type Surface } from '../surface.ts';
+import { displayCovers, normalizeSurface, type Surface } from '../surface.ts';
 import { type RouteResult } from '../http.ts';
 import { failResult } from '../routes/result.ts';
 import { findPetInstance, readAllConfig } from '../config.ts';
+import { apiText } from '../locales/index.ts';
 import { pickSleepText, SleepStore, sleepTextsOf } from '../sleep.ts';
 import type { HostSetup } from './setup.ts';
 
@@ -63,7 +64,7 @@ export function createPetLookup(deps: PetLookupInput) {
     if (lock.locked(petId)) return null;
     const text = refuseText(petId);
     if (text !== undefined) state.writePet(petId, 'say', { text, anim: false });
-    return failResult('sleeping', '桌宠正在睡觉，先叫醒它');
+    return failResult('sleeping', apiText('pet.sleeping'));
   };
 
   /**
@@ -73,7 +74,7 @@ export function createPetLookup(deps: PetLookupInput) {
   const surfaceParam = (params: URLSearchParams): { ok: true; want: Surface } | { ok: false; res: RouteResult } => {
     const want = normalizeSurface(params.get('surface'));
     if (want !== null) return { ok: true, want };
-    return { ok: false, res: failResult('bad-request', SURFACE_TEXT) };
+    return { ok: false, res: failResult('bad-request', apiText('surface.required')) };
   };
 
   /**
@@ -84,9 +85,7 @@ export function createPetLookup(deps: PetLookupInput) {
   const surfaceMismatch = (pet: Record<string, unknown>, petId: string, want: Surface): RouteResult | null => {
     const display = String(pet.display ?? '');
     if (displayCovers(want, display)) return null;
-    return failResult('pet-not-displayed', petId + ' 的显示模式是 ' + display + '，不满足 surface=' + want, {
-      display,
-    });
+    return failResult('pet-not-displayed', apiText('pet.notDisplayed', { petId, display, surface: want }), { display });
   };
 
   /**
@@ -127,7 +126,7 @@ export function createPetLookup(deps: PetLookupInput) {
       res: failResult(reason, message),
     });
     const petId = String(params.get('pet') ?? '').trim();
-    if (!petId) return fail('pet-required', 'pet 必填：要指定操作哪只桌宠');
+    if (!petId) return fail('pet-required', apiText('pet.required'));
     // surface 分两步：参数级校验在读盘之前（必然失败的请求不碰磁盘），显示模式校验在找到宠物之后。
     let want: Surface | null = null;
     if (opts?.surface === true) {
@@ -138,7 +137,7 @@ export function createPetLookup(deps: PetLookupInput) {
     // 一次查找同时给出「存在性」与「所属条目」（entry 即素材根，/chat 读记忆分桶要用）+ 条目配置
     // （/chat 取 chatMemoryRounds 要用）——调用方拿到的就是校验时那份快照里的值，不必再查一次。
     const found = findPetInstance(cfg(), petId);
-    if (!found) return fail('unknown-pet', '没有这只桌宠：' + petId);
+    if (!found) return fail('unknown-pet', apiText('pet.unknown', { petId }));
     if (want !== null) {
       const mismatch = surfaceMismatch(found.pet, petId, want);
       if (mismatch) return { ok: false, res: mismatch };

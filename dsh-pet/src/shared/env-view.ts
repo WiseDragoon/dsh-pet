@@ -3,9 +3,11 @@
  *
  * 只做格式化与取舍（标题、图标、大字温度、三行键值、脚注），不碰 DOM、不读时钟；
  * 网页端映射成 React 节点、桌面端映射成 DOM 节点，两份渲染共用这里，文案不会漂。
+ * 标签与脚注按当前语言现取；地名与天气短语是宿主给的数据，原样展示。
  * @module dsh-pet/src/shared/env-view
  */
 import { envIconShapes, type EnvIconShape } from './env-icon.ts';
+import { bubbleText } from './locales/index.ts';
 import type { EnvState } from './state.ts';
 
 /** 一行键值：左标签右数值。 */
@@ -46,6 +48,12 @@ function observedTimeOf(raw: string): string | undefined {
   return time.slice(0, 5) === '' ? undefined : time.slice(0, 5);
 }
 
+/** 标题：省市都有时按当前语言的地名顺序拼（中文「省 + 市」），只有一段就用那一段，都没有退回「天气」。 */
+function placeTitle(region: string | undefined, city: string | undefined): string {
+  if (region && city) return bubbleText('env.place', { region, city });
+  return region || city || bubbleText('env.title');
+}
+
 /**
  * 折出环境气泡的视图。
  *
@@ -53,11 +61,9 @@ function observedTimeOf(raw: string): string | undefined {
  * @returns 标题、图标、温度、短语、三行键值与脚注；没有天气时退化成一句「暂时查不到天气」。
  */
 export function envBubbleView(state: EnvState): EnvBubbleView {
-  // 省市分开给，这里按「省 + 市」拼标题；两段都没有时退回中性的「天气」
-  const place = [state.region ?? '', state.city ?? ''].filter((part) => part !== '').join('');
-  const title = place === '' ? '天气' : place;
+  const title = placeTitle(state.region, state.city);
   const weather = state.weather;
-  if (weather === undefined) return { title, rows: [], emptyText: '暂时查不到天气' };
+  if (weather === undefined) return { title, rows: [], emptyText: bubbleText('env.empty') };
   const observed = observedTimeOf(weather.observedAt);
   return {
     title,
@@ -65,10 +71,10 @@ export function envBubbleView(state: EnvState): EnvBubbleView {
     temperature: numText(weather.temperatureC) + '°C',
     summary: weather.summary,
     rows: [
-      { label: '体感', value: numText(weather.apparentC) + '°C' },
-      { label: '湿度', value: numText(weather.humidityPercent) + '%' },
-      { label: '风速', value: numText(weather.windKph) + ' km/h' },
+      { label: bubbleText('env.apparent'), value: numText(weather.apparentC) + '°C' },
+      { label: bubbleText('env.humidity'), value: numText(weather.humidityPercent) + '%' },
+      { label: bubbleText('env.wind'), value: numText(weather.windKph) + ' km/h' },
     ],
-    ...(observed === undefined ? {} : { footer: '观测 ' + observed }),
+    ...(observed === undefined ? {} : { footer: bubbleText('env.observed', { time: observed }) }),
   };
 }

@@ -5,6 +5,8 @@
  * 到期越近提醒越密是这份模块的核心契约：调整档位只改下面的两张表，`nextReminderAt` 自动跟随。
  * @module dsh-pet/src/host/todo/policy
  */
+import { pickLang } from '../../shared/lang.ts';
+import { noticeText } from '../locales/index.ts';
 import type { TodoRecord } from './types.ts';
 
 const MINUTE_MS = 60 * 1000;
@@ -29,8 +31,8 @@ const OVERDUE_STOP_MS = 7 * DAY_MS;
 /** 距离到期还有这么久之前完全不提醒：一个月的远期事项不值得天天念。 */
 const AHEAD_START_MS = 7 * DAY_MS;
 
-/** 提醒文案里引用正文的长度上限（码点）：气泡放不下整条待办。 */
-const REMINDER_TEXT_MAX = 18;
+/** 提醒文案里引用正文的长度上限（码点）：气泡放不下整条待办；英文字形窄、单词长，放宽一些。 */
+const REMINDER_TEXT_MAX = { zh: 18, en: 32 } as const;
 
 /**
  * 按「距到期还有多久」取提醒间隔。
@@ -113,17 +115,18 @@ export function pickReminder(todos: readonly TodoRecord[], now: number): DueRemi
 }
 
 /**
- * 把毫秒差写成人话。
+ * 把毫秒差写成人话（按调用时的语言）。
  *
  * @param ms - 时长（非负；负数先取绝对值）。
- * @returns 例如「25分钟」「3小时」「2天」。
+ * @returns 例如「25分钟」「3小时」「2天」；英文为 `25 minutes`、`1 hour`。
  */
 export function spanText(ms: number): string {
   const minutes = Math.max(1, Math.round(Math.abs(ms) / MINUTE_MS));
-  if (minutes < 60) return `${minutes}分钟`;
+  if (minutes < 60) return noticeText(minutes === 1 ? 'todo.minute' : 'todo.minutes', { n: minutes });
   const hours = Math.max(1, Math.round(minutes / 60));
-  if (hours < 24) return `${hours}小时`;
-  return `${Math.max(1, Math.round(hours / 24))}天`;
+  if (hours < 24) return noticeText(hours === 1 ? 'todo.hour' : 'todo.hours', { n: hours });
+  const days = Math.max(1, Math.round(hours / 24));
+  return noticeText(days === 1 ? 'todo.day' : 'todo.days', { n: days });
 }
 
 /** 正文超长时按码点截断并补省略号。 */
@@ -133,19 +136,19 @@ export function truncateTodoText(text: string, max: number): string {
 }
 
 /**
- * 一条提醒的气泡文案。
+ * 一条提醒的气泡文案（按调用时的语言）。
  *
  * @param todo - 有期限且未完成的待办。
  * @param now - 当前时刻（epoch ms），用于判断还剩多久。
  * @returns 一句可以直接说出口的提醒。
  */
 export function reminderText(todo: TodoRecord, now: number): string {
-  const label = truncateTodoText(todo.text, REMINDER_TEXT_MAX);
+  const label = truncateTodoText(todo.text, pickLang(REMINDER_TEXT_MAX));
   const dueAt = todo.dueAt ?? now;
   if (dueAt <= now) {
     // 刚过点不到一分钟不说「逾期 1 分钟」——那只是四舍五入，读起来像迟到了很久。
-    if (now - dueAt < MINUTE_MS) return `「${label}」到点啦，记得处理`;
-    return `「${label}」已经逾期${spanText(now - dueAt)}啦，记得处理`;
+    if (now - dueAt < MINUTE_MS) return noticeText('todo.dueNow', { label });
+    return noticeText('todo.overdue', { label, span: spanText(now - dueAt) });
   }
-  return `「${label}」还有${spanText(dueAt - now)}就到点啦`;
+  return noticeText('todo.upcoming', { label, span: spanText(dueAt - now) });
 }

@@ -6,6 +6,7 @@ export const zh = {
   tabGuide: '与所有桌宠对话，点标签切换',
   loading: '加载中…',
   emptyNoPet: '没有可对话的桌宠',
+  petNameFallback: '宠',
   emptyNoChat: '还没有聊过天',
   older: '加载更早',
   olderEnd: '已经到底了',

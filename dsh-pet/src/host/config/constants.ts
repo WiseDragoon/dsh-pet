@@ -71,6 +71,22 @@ export const GLOBAL_DEFAULT_KEYS = [
   'eventsRefreshSec',
 ] as const;
 
+/**
+ * 随语言变化的顶层字段：两份内置默认（config.jsonc 与 config.en.jsonc）只允许在这些字段与
+ * pets[].name 上不同，其余必须逐值相同（由配置孪生测试守护）。
+ * 合并时用户层的值若与任一语言的内置默认完全相同，视为「没改过」，跟随当前语言取默认——
+ * 否则点过「同步」的用户层会把一种语言的默认台词固化成显式覆盖，切语言后宠物仍说原来的话。
+ */
+export const LOCALIZED_TEXT_KEYS = [
+  'whisperPrompt',
+  'sleepRefuseTexts',
+  'sleepStartTexts',
+  'sleepEndTexts',
+  'memes',
+  'workStatusTexts',
+  'voiceName',
+] as const;
+
 /** 已告警过的 文件:字段（进程内去重：同一问题只告警一次，避免每请求刷屏；重启重置） */
 const warnedKeys = new Set<string>();
 

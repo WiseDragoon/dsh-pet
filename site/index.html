@@ -6,6 +6,9 @@
 <title>dsh-pet · 桌面宠物插件</title>
 <meta name="description" content="dsh-pet 项目主页：Star、Fork、npm 下载、Clone/View 流量、贡献者与版本发布，数据来自 GitHub 与 npm 的公开接口。">
 <link rel="icon" href="logo.png">
+<link rel="alternate" hreflang="zh-CN" href="https://pet.lxpavilion.top/">
+<link rel="alternate" hreflang="en" href="https://pet.lxpavilion.top/en/">
+<link rel="alternate" hreflang="x-default" href="https://pet.lxpavilion.top/">
 <style>
 :root{
   --paper:#FAFAF8; --card:#FFFFFF; --ink:#16161A; --ink2:#45454E; --mut:#7B7B86;
@@ -38,6 +41,11 @@ code{font-family:var(--mono);font-size:.9em}
 .nav-links a{padding:4px 0;border-bottom:1.5px solid transparent;white-space:nowrap}
 .nav-links a:hover{color:var(--ink);border-bottom-color:var(--ink)}
 .nav-cta{margin-left:auto;display:flex;gap:10px;flex:none}
+.lang{display:flex;align-items:center;gap:7px;margin-right:8px;font-size:13px;color:var(--mut);white-space:nowrap}
+.lang a{padding:4px 0;border-bottom:1.5px solid transparent}
+.lang a:hover{color:var(--ink);border-bottom-color:var(--ink)}
+.lang .on{color:var(--ink);font-weight:600}
+@media (max-width:720px){.lang .on,.lang .sep{display:none}}
 
 /* ---------- buttons ---------- */
 .btn{display:inline-flex;align-items:center;gap:8px;font:inherit;font-size:14px;padding:9px 16px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;transition:transform .12s ease,border-color .12s ease,background .12s ease;white-space:nowrap}
@@ -236,6 +244,9 @@ td.m{font-weight:600;white-space:nowrap}
       <a href="#sources">数据源</a>
     </nav>
     <div class="nav-cta">
+      <div class="lang" role="group" aria-label="语言">
+        <span class="on" aria-current="true">中文</span><span class="sep" aria-hidden="true">/</span><a href="en/" hreflang="en" lang="en">English</a>
+      </div>
       <a class="btn" id="navRepo" href="#" target="_blank" rel="noopener">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.75.75 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg>
         <span id="navStars">—</span>

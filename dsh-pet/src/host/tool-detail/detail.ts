@@ -1,7 +1,7 @@
 /**
  * 详情生成：把工具调用折叠成一句话，必要时按命令内容细化。
  *
- * 不决定档位与气泡其他字段（归 ./work-status），也不发通知。
+ * 不决定档位与气泡其他字段（归 ./work-status），也不发通知；文案按调用时的语言取。
  * 必须始终成立：输出长度 ≤ TASK_TEXT_MAX + 1（含省略号），复合命令一律不猜。
  * @module dsh-pet/src/host/tool-detail/detail
  */
@@ -18,15 +18,8 @@ import {
   str,
   tokenizeCommand,
 } from './target.ts';
-import {
-  COMMAND_COPY,
-  COMMAND_FALLBACK,
-  COMMAND_NAME_TOO_LONG,
-  SILENT_TOOLS,
-  TOOL_COPY,
-  TOOL_RULES,
-  UNKNOWN_TOOL_LINE,
-} from './copy.ts';
+import { SILENT_TOOLS, TOOL_RULES, copyTable, type CopyLine, type ToolCopy } from './copy.ts';
+import type { ToolDetailCopy } from './locales/index.ts';
 
 /**
  * 按外部给的键查表，只认自有属性。
@@ -45,7 +38,7 @@ function own<T>(table: Readonly<Record<string, T>>, key: string): T | undefined 
  * 用子命令文案，只命中命令（`git`、`cd`）用通用文案，都没命中（`npm`、`python`、`node`…）走兜底——
  * 兜底带命令名，至少知道在跑什么。
  */
-function pwshDetail(args: Record<string, unknown> | null): string | null {
+function pwshDetail(args: Record<string, unknown> | null, copy: ToolDetailCopy): string | null {
   const command = args === null ? null : str(args.command);
   if (command === null) return null;
   if (COMPOUND_COMMAND.test(command)) return null;
@@ -57,15 +50,16 @@ function pwshDetail(args: Record<string, unknown> | null): string | null {
   // 子命令：命令名后面第一个「像子命令」的词（跳过开关与参数值）
   const subAt = tokens.findIndex((token, index) => index > nameAt && SUBCOMMAND_LIKE.test(token));
   const sub = subAt < 0 ? null : (tokens[subAt] as string).toLowerCase();
-  const lines = (sub === null ? undefined : own(COMMAND_COPY, `${lookup} ${sub}`)) ?? own(COMMAND_COPY, lookup);
+  const table: Readonly<Record<string, readonly CopyLine[]>> = copy.commands;
+  const lines = (sub === null ? undefined : own(table, `${lookup} ${sub}`)) ?? own(table, lookup);
   if (lines !== undefined) return clip(pickLine(lines));
   // 命令名本身太长（Get-NetTCPConnection 这种）→ 退回不带名字的兜底
-  if (Array.from(rawCmd).length > TARGET_DISPLAY_MAX) return clip(COMMAND_NAME_TOO_LONG);
-  return clip(fill(pickLine(COMMAND_FALLBACK), { cmd: rawCmd }));
+  if (Array.from(rawCmd).length > TARGET_DISPLAY_MAX) return clip(copy.commandNameTooLong);
+  return clip(fill(pickLine(copy.commandFallback), { cmd: rawCmd }));
 }
 
 /**
- * `tool/call` 事件 → 气泡详情；跳过、无法解析、无信息量 → null。
+ * `tool/call` 事件 → 气泡详情（当前语言）；跳过、无法解析、无信息量 → null。
  *
  * 返回值可以直接写进 `sections.workStatus.data.task`（长度 ≤ TASK_TEXT_MAX + 1）。
  */
@@ -76,11 +70,13 @@ export function toolDetailFromEvent(
   if (name === null) return null;
   if (SILENT_TOOLS.has(name)) return null;
   const args = parseArgs(event?.data?.arguments);
+  const copy = copyTable();
   // pwsh 走命令表（它没有「文件目标」，目标就是命令本身）
-  if (name === 'pwsh') return pwshDetail(args);
-  const entry = own(TOOL_COPY, name);
+  if (name === 'pwsh') return pwshDetail(args, copy);
+  const tools: Readonly<Record<string, ToolCopy>> = copy.tools;
+  const entry = own(tools, name);
   // 未知工具：不猜参数，也不报工具名
-  if (entry === undefined) return clip(UNKNOWN_TOOL_LINE);
+  if (entry === undefined) return clip(copy.unknownTool);
   const rule = own(TOOL_RULES, name);
   const line = pickLine(entry.lines);
   // workflow 这类整句不带对象的，直接给（不需要目标）

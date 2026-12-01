@@ -2,6 +2,7 @@
 import type { StandaloneAiSettings } from '../ai-config.ts';
 import type { AiFetch } from '../ai-transport.ts';
 import { serviceHeaders } from '../ai-transport.ts';
+import { t, type Key } from '../locales/index.ts';
 import type { DiscoveredModel, ModelDiscoveryInput, ModelDiscoveryResult } from './types.ts';
 
 /** 发现请求的封顶时长：比正式通道短，用户在设置页等着看结果。 */
@@ -11,16 +12,16 @@ const MAX_DISCOVERY_BYTES = 1_000_000;
 /** 单页条数上限；Anthropic 的 limit 参数上限就是 1000。 */
 const PAGE_LIMIT = 1000;
 
-/** 失败分类对应的可操作说明；响应正文与密钥一律不进文案。 */
-const FAILURE_TEXT: Record<string, string | undefined> = {
-  input: '请先填写接口地址与 API 密钥',
-  auth: '身份验证失败 (HTTP 401/403)：请检查 API 密钥是否正确',
-  'rate-limit': '请求受限或配额超限 (HTTP 429)：请检查账户余额或调用频率',
-  'not-found': '该地址下没有模型列表 (HTTP 404)：请检查地址是否以 /v1 结尾',
-  contract: '端点返回的不是模型列表：请确认协议选择与服务商一致',
-  timeout: '连接超时（10 秒未响应）：请检查网络连通性或服务器状态',
-  network: '无法连接到目标服务器：请检查地址与端口是否正确',
-  http: '接口返回了错误状态：请检查地址与凭据',
+/** 失败分类对应的可操作说明（文案键）；响应正文与密钥一律不进文案。 */
+const FAILURE_KEYS: Record<string, Key | undefined> = {
+  input: 'models.input',
+  auth: 'ai.authFailed',
+  'rate-limit': 'models.rateLimit',
+  'not-found': 'models.notFound',
+  contract: 'models.contract',
+  timeout: 'models.timeout',
+  network: 'models.unreachable',
+  http: 'models.http',
 };
 
 /** 判定一个值是不是普通对象。 */
@@ -28,9 +29,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** 组一份失败结果；文案只来自分类表或调用方给出的固定说明。 */
-function failure(code: string, message?: string): ModelDiscoveryResult {
-  return { ok: false, code, message: message ?? FAILURE_TEXT[code] ?? FAILURE_TEXT.http ?? '' };
+/** 组一份失败结果；文案只来自分类表或调用方指定的固定说明，按当前语言取。 */
+function failure(code: string, messageKey?: Key): ModelDiscoveryResult {
+  return { ok: false, code, message: t(messageKey ?? FAILURE_KEYS[code] ?? 'models.http') };
 }
 
 /** 解析并校验端点：只接受不带账号、查询与片段的 HTTP(S) 地址，返回去掉结尾斜杠的前缀。 */
@@ -128,7 +129,7 @@ async function requestList(
   } catch {
     return failure('contract');
   }
-  if (text.length > MAX_DISCOVERY_BYTES) return failure('contract', '端点返回的模型列表过大，请改用支持分页的地址');
+  if (text.length > MAX_DISCOVERY_BYTES) return failure('contract', 'models.tooLarge');
   let payload: unknown;
   try {
     payload = JSON.parse(text);
@@ -155,10 +156,10 @@ export async function discoverModels(
     input.protocol === 'anthropic' || input.protocol === 'openai-compatible' ? input.protocol : current.protocol;
   const rawBase = (input.baseUrl !== undefined ? input.baseUrl : current.baseUrl).trim();
   const apiKey = (input.apiKey !== undefined && input.apiKey !== '' ? input.apiKey : current.apiKey).trim();
-  if (rawBase === '') return failure('input', '请先填写接口地址（Base URL）');
-  if (apiKey === '') return failure('input', '请先填写 API 密钥');
+  if (rawBase === '') return failure('input', 'ai.needBaseUrl');
+  if (apiKey === '') return failure('input', 'ai.needKey');
   const base = parseEndpoint(rawBase);
-  if (base === undefined) return failure('input', '接口地址必须是 HTTP(S) 地址，且不能含账号、查询参数或片段');
+  if (base === undefined) return failure('input', 'ai.badEndpoint');
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), DISCOVERY_TIMEOUT_MS);

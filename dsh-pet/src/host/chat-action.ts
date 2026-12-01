@@ -6,6 +6,8 @@
  * @module dsh-pet/src/host/chat-action
  */
 
+import { promptText } from './locales/index.ts';
+
 /**
  * 对话联动可用的动作：`animations.categories` 下全部动作（去重，保持配置顺序）。
  *
@@ -35,21 +37,19 @@ export function chatActionNames(animations: unknown): string[] {
  * 动作指令：与配图指令并列附在 user 正文之后。
  *
  * 句式照配图那句写（省略主语、说「做」而不是「让宠物表演」）：模型自己就是宠物，旁白口吻它不会照做。
+ * 文案按调用时的语言取；标记两种语言都写 `[动作:名称]`，动作名是素材 id，原样照抄、不翻译。
  *
  * @param names - 可表演的动作名（{@link chatActionNames} 的结果）；空名单由调用方直接跳过。
  */
 export function actionInstruction(names: readonly string[]): string {
-  return (
-    '\n\n[动作] 回复结尾可选做一个动作给用户看，从下列清单里挑最贴合当前语境的：\n' +
-    names.map((name) => '- ' + name).join('\n') +
-    '\n挑中就在回复最后另起一行写 [动作:名称]（名称原样照抄）；没有合适的就完全不要写这个标记。'
-  );
+  return promptText('action.intro') + names.map((name) => '- ' + name).join('\n') + promptText('action.outro');
 }
 
 /**
  * 从模型回复里取动作（对话联动的解析半侧）。
  *
  * 所有动作标记都会被剥掉（无效名称也剥——标记不属于用户可见文本），只在命中白名单时采纳第一个。
+ * 认 `[动作:名称]` 与英文别名 `[action:名称]`：模型偶尔会把标记名也翻成英文，漏剥就会把标记露进气泡。
  * 剥完没有正文时返回空串，由调用方决定不弹气泡。
  *
  * @param text - 模型回复原文。
@@ -58,7 +58,7 @@ export function actionInstruction(names: readonly string[]): string {
  */
 export function extractChatAction(text: string, names: readonly string[]): { text: string; action?: string } {
   // 全局正则带 lastIndex，复用会漏匹配：每次新建一个。
-  const tag = /\[动作[:：]\s*([^\]\n]+?)\s*\]/g;
+  const tag = /\[(?:动作|action)[:：]\s*([^\]\n]+?)\s*\]/gi;
   let action: string | undefined;
   let tagged = false;
   const cleaned = text.replace(tag, (_tag, raw: string) => {

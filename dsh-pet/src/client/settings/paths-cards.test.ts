@@ -5,12 +5,16 @@
  *   1. 默认收起，但正文仍挂在树上（只是高度被裁到 0）——收起不该丢内容；
  *   2. 标题按钮的 `aria-expanded` / `aria-controls` 与正文 id 成对，且点击是取反；
  *   3. 问号在按钮内部但自己拦掉冒泡：点它只出气泡，不连带开合。
+ * 另钉一条文案契约：路径行是「标签 + 分隔 + 路径」，分隔符随字典的语言走（中文全角冒号、法语前置空格）。
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { jsx } from 'react/jsx-runtime';
 
 import type { ConfigMeta } from './config/index.ts';
+import { en } from './locales/en.ts';
+import { fr } from './locales/fr.ts';
+import { zh } from './locales/zh.ts';
 import { makePathsCards } from './paths-cards.ts';
 
 interface Node {
@@ -135,5 +139,28 @@ describe('paths-cards —— 内容不因折叠而变', () => {
   test('没有存储清单时整卡不渲染', () => {
     const tree = make(false).StorageCard({ paths: { ...meta, storage: [] } });
     assert.equal(tree, null);
+  });
+});
+
+describe('paths-cards —— 路径行跟着字典的语言', () => {
+  /** 用一份真字典充当 `t`，取高级配置卡的第一条路径行。 */
+  const firstPathRow = (dict: Record<string, string>): unknown => {
+    const cards = makePathsCards({ h, t: (key: string) => dict[key] ?? key, useState: fakeState(false, []) } as never);
+    return byClass(cards.ConfigMetaCard({ paths: meta }), 'dsh-pet-cfg__path')?.props.children;
+  };
+
+  test('中文：标签与路径之间是全角冒号', () => {
+    assert.equal(firstPathRow(zh), '默认配置（只读，完整参考）：D:/p/assets/config.jsonc');
+  });
+
+  test('英文：半角冒号加空格', () => {
+    assert.equal(firstPathRow(en), 'Default config (read-only, complete reference): D:/p/assets/config.jsonc');
+  });
+
+  test('法语：冒号前也有空格', () => {
+    assert.equal(
+      firstPathRow(fr),
+      'Configuration par défaut (lecture seule, référence complète) : D:/p/assets/config.jsonc',
+    );
   });
 });

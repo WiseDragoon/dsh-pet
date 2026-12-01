@@ -10,6 +10,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../../shared/lang.ts';
 import type { PetImageRef, PetImageSink } from '../image-attachment.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
 import { handleChatRoutes } from './chat.ts';
@@ -187,5 +188,40 @@ describe('POST /chat 的 attachment', () => {
     );
     assert.equal(body.reason, 'bad-request');
     assert.equal(calls.length, 0);
+  });
+});
+
+describe('POST /chat —— 失败说明的语言', () => {
+  const image = { mediaType: 'image/png', data: PNG_BASE64 };
+
+  test('中文：空消息、不支持图片与超限逐字不变', async () => {
+    const empty = jsonBody(await handleChatRoutes(makeDeps(makeSink().sink).deps, postChat({ text: ' ' })));
+    assert.equal(empty.message, '消息为空');
+    const noSink = jsonBody(
+      await handleChatRoutes(makeDeps(undefined).deps, postChat({ text: '看图', attachment: image })),
+    );
+    assert.equal(noSink.message, '当前模式不支持图片（缺少附件服务）');
+    const tiny = makeSink({ imageLimits: { maxImageBytes: 4 } }).sink;
+    const large = jsonBody(await handleChatRoutes(makeDeps(tiny).deps, postChat({ text: '看图', attachment: image })));
+    assert.equal(large.message, '图片过大（上限 4 字节，请压缩或降低分辨率）');
+  });
+
+  test('英文：对话面板拿到的说明按当前语言', async () => {
+    setPetLang('en');
+    try {
+      const empty = jsonBody(await handleChatRoutes(makeDeps(makeSink().sink).deps, postChat({ text: '' })));
+      assert.equal(empty.message, 'The message is empty');
+      const noSink = jsonBody(
+        await handleChatRoutes(makeDeps(undefined).deps, postChat({ text: 'look', attachment: image })),
+      );
+      assert.equal(noSink.message, 'Images are not supported in this mode (no attachment service)');
+      const tiny = makeSink({ imageLimits: { maxImageBytes: 4 } }).sink;
+      const large = jsonBody(
+        await handleChatRoutes(makeDeps(tiny).deps, postChat({ text: 'look', attachment: image })),
+      );
+      assert.equal(large.message, 'The image is too large (limit 4 bytes; compress it or lower its resolution)');
+    } finally {
+      resetPetLang();
+    }
   });
 });

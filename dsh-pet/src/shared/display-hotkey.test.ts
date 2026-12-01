@@ -6,10 +6,11 @@
  *
  * 跑法：node --experimental-strip-types --test src/shared/display-hotkey.test.ts
  */
-import { describe, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { DISPLAY_HOTKEY_HINTS, DISPLAY_ORDER, displayOfHotkey } from './display-hotkey.ts';
+import { DISPLAY_HOTKEY_HINTS, DISPLAY_ORDER, displayHotkeyHints, displayOfHotkey } from './display-hotkey.ts';
+import { resetPetLang, setPetLang } from './lang.ts';
 import type { HotkeyEvent } from './hotkey.ts';
 
 /** 只造判据用到的字段，不需要真的 KeyboardEvent。 */
@@ -55,5 +56,16 @@ describe('displayOfHotkey —— 数字键到显示位置', () => {
   test('键帽文案与顺序同源', () => {
     assert.deepEqual(DISPLAY_ORDER, ['web', 'desktop', 'both', 'none']);
     assert.deepEqual(DISPLAY_HOTKEY_HINTS, ['1 键', '2 键', '3 键', '4 键']);
+  });
+});
+
+describe('displayHotkeyHints —— 键帽文案跟着语言走', () => {
+  afterEach(() => resetPetLang());
+
+  test('中文与冻结常量一致；英文只写键名；冻结常量不随语言变', () => {
+    assert.deepEqual(displayHotkeyHints(), DISPLAY_HOTKEY_HINTS);
+    setPetLang('en');
+    assert.deepEqual(displayHotkeyHints(), ['1', '2', '3', '4']);
+    assert.deepEqual(DISPLAY_HOTKEY_HINTS, ['1 键', '2 键', '3 键', '4 键'], '兼容常量保持中文');
   });
 });

@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { resetPetLang, setPetLang } from '../../shared/lang.ts';
 import {
   DEFAULT_PROVIDER_TIMEOUT_MS,
   VOICE_ID_PATTERN,
@@ -124,4 +125,38 @@ test('validateVoiceProvider —— 非对象一律拒绝', () => {
 test('DEFAULT_PROVIDER_TIMEOUT_MS —— 是正数，供注册表缺省使用', () => {
   assert.equal(Number.isFinite(DEFAULT_PROVIDER_TIMEOUT_MS), true);
   assert.equal(DEFAULT_PROVIDER_TIMEOUT_MS > 0, true);
+});
+
+test('validateVoiceProvider —— 校验错误：中文逐字不变，英文按当前语言', () => {
+  assert.throws(() => validateVoiceProvider(minimal({ id: undefined })), {
+    message: 'provider id 必须是小写 kebab-case，收到 undefined',
+  });
+  assert.throws(() => validateVoiceProvider(minimal({ format: 'ogg' })), {
+    message: 'provider demo 的 format 必须是 mp3 或 wav，收到 "ogg"',
+  });
+  setPetLang('en');
+  try {
+    assert.throws(() => validateVoiceProvider(minimal({ id: undefined })), {
+      message: 'provider id must be lowercase kebab-case, got undefined',
+    });
+    assert.throws(() => validateVoiceProvider(minimal({ format: 'ogg' })), {
+      message: 'format of provider demo must be mp3 or wav, got "ogg"',
+    });
+    assert.throws(
+      () =>
+        validateVoiceProvider(
+          minimal({
+            voices: [
+              { id: 'v1', name: 'a' },
+              { id: 'v1', name: 'b' },
+            ],
+          }),
+        ),
+      {
+        message: 'Duplicate voice id in provider demo: v1',
+      },
+    );
+  } finally {
+    resetPetLang();
+  }
 });

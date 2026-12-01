@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import { fetchUapiWeather, resetUapiCache } from './uapi.ts';
 
 /** 造一个按调用次序回应的 fetch 替身；步数用尽后一直复用最后一步。 */
@@ -203,5 +204,75 @@ describe('fetchUapiWeather —— 配置的城市', () => {
     await fetchUapiWeather({ fetchImpl: fake.impl, sleep: NO_SLEEP, city: '   ' });
 
     assert.equal(fake.calls[0]?.includes('city='), false, '空白 city 不该拼进 URL');
+  });
+});
+
+describe('fetchUapiWeather —— 语言', () => {
+  test('中文是上游缺省：URL 不带 lang', async () => {
+    resetUapiCache();
+    const fake = fakeFetch([() => json(UAPI_OK)]);
+    await fetchUapiWeather({ fetchImpl: fake.impl, sleep: NO_SLEEP, city: '扬州' });
+    assert.equal(fake.calls[0]?.includes('lang='), false, fake.calls[0]);
+  });
+
+  test('英文：URL 带 lang=en（与 city 并存），英文的相对更新时间也能倒推', async () => {
+    resetUapiCache();
+    setPetLang('en');
+    try {
+      const fake = fakeFetch([() => json({ ...UAPI_OK, city: 'Nanchang', report_time: '7 minutes ago' })]);
+      const hit = await fetchUapiWeather({
+        fetchImpl: fake.impl,
+        sleep: NO_SLEEP,
+        now: () => NOW_MS,
+        city: 'Yangzhou',
+      });
+      assert.ok(fake.calls[0]?.includes('&lang=en'), fake.calls[0]);
+      assert.ok(fake.calls[0]?.includes('city=Yangzhou'), fake.calls[0]);
+      assert.equal(hit?.city, 'Nanchang');
+      assert.equal(hit?.weather.observedAt, '14:53');
+    } finally {
+      resetPetLang();
+    }
+  });
+
+  test('缓存按语言区分：切换语言后不复用另一种语言的结果', async () => {
+    resetUapiCache();
+    const fake = fakeFetch([() => json(UAPI_OK)]);
+    const now = () => NOW_MS;
+    try {
+      await fetchUapiWeather({ fetchImpl: fake.impl, sleep: NO_SLEEP, now });
+      setPetLang('en');
+      await fetchUapiWeather({ fetchImpl: fake.impl, sleep: NO_SLEEP, now });
+      await fetchUapiWeather({ fetchImpl: fake.impl, sleep: NO_SLEEP, now });
+      assert.equal(fake.calls.length, 2, '换语言要重查一次，同语言的第二次命中缓存');
+      assert.ok(fake.calls[1]?.includes('lang=en'));
+    } finally {
+      resetPetLang();
+    }
+  });
+
+  test('进行中的请求只给同语言的并发调用共享', async () => {
+    resetUapiCache();
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fake = fakeFetch([
+      async () => {
+        await gate;
+        return json(UAPI_OK);
+      },
+    ]);
+    try {
+      const zhPending = fetchUapiWeather({ fetchImpl: fake.impl, sleep: NO_SLEEP });
+      setPetLang('en');
+      const enPending = fetchUapiWeather({ fetchImpl: fake.impl, sleep: NO_SLEEP });
+      const enShared = fetchUapiWeather({ fetchImpl: fake.impl, sleep: NO_SLEEP });
+      release();
+      await Promise.all([zhPending, enPending, enShared]);
+      assert.equal(fake.calls.length, 2, '中英各打一次，同语言的并发共享');
+    } finally {
+      resetPetLang();
+    }
   });
 });

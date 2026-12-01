@@ -7,6 +7,7 @@
  *
  * @module dsh-pet/src/host/balance/providers/deepseek-official
  */
+import { providerText } from '../../locales/index.ts';
 import { deepseekFullBalance, deepseekPricingTier } from '../deepseek-common.ts';
 import { fetchWithRetry, obj, str } from '../internal.ts';
 import type { BalanceProvider } from '../types.ts';
@@ -23,8 +24,7 @@ export const deepseekOfficial: BalanceProvider = {
     if (!res.ok) throw new Error('deepseek balance HTTP ' + res.status);
     const body: unknown = await res.json();
     const infos = (body as { balance_infos?: unknown })?.balance_infos;
-    if (!Array.isArray(infos) || infos.length === 0)
-      throw new Error('dsh-pet: deepseek balance 响应缺少 balance_infos');
+    if (!Array.isArray(infos) || infos.length === 0) throw new Error(providerText('balance.official.noInfos'));
     const wallets = infos.map((raw) => {
       const w = obj(raw) ?? {};
       const currency = str(w.currency, 'currency');

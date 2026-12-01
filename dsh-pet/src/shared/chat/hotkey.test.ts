@@ -6,10 +6,20 @@
  *
  * 用 Node 内置 test runner（node:test），不引入任何 npm 依赖。
  */
-import { describe, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { CAPTURE_HOTKEY_HINT, isCaptureHotkey, isChatHotkey, isTypingTarget, type HotkeyEvent } from './hotkey.ts';
+import { resetPetLang, setPetLang } from '../lang.ts';
+import {
+  CAPTURE_HOTKEY_HINT,
+  CHAT_HOTKEY_HINT,
+  captureHotkeyHint,
+  chatHotkeyHint,
+  isCaptureHotkey,
+  isChatHotkey,
+  isTypingTarget,
+  type HotkeyEvent,
+} from './hotkey.ts';
 
 /** 只造判据用到的字段，不需要真的 KeyboardEvent。 */
 const ev = (over: Partial<HotkeyEvent> = {}): HotkeyEvent => ({
@@ -93,5 +103,18 @@ describe('isTypingTarget', () => {
   test('null 与非元素视为非打字', () => {
     assert.equal(isTypingTarget(null), false);
     assert.equal(isTypingTarget({} as unknown as EventTarget), false);
+  });
+});
+
+describe('chatHotkeyHint / captureHotkeyHint —— 键帽文案跟着语言走', () => {
+  afterEach(() => resetPetLang());
+
+  test('中文与冻结常量一致，英文只写键名', () => {
+    assert.equal(chatHotkeyHint(), CHAT_HOTKEY_HINT);
+    assert.equal(captureHotkeyHint(), CAPTURE_HOTKEY_HINT);
+    setPetLang('en');
+    assert.equal(chatHotkeyHint(), 'L');
+    assert.equal(captureHotkeyHint(), 'S');
+    assert.equal(CHAT_HOTKEY_HINT, 'L 键', '兼容常量保持中文');
   });
 });

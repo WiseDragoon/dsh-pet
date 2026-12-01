@@ -9,6 +9,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../lang.ts';
 import { sendChat } from './send.ts';
 
 /**
@@ -82,6 +83,20 @@ describe('sendChat 请求体', () => {
       await assert.rejects(() => sendChat('http://127.0.0.1/dsh-pet-7340/chat', '在吗'), /对话响应非法/);
     } finally {
       globalThis.fetch = original;
+    }
+  });
+});
+
+describe('sendChat —— 本端说明按当前语言', () => {
+  test('响应不是对象：英文界面抛英文说明（它会经弹窗错误行给用户看）', async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => new Response('null', { status: 200 })) as typeof fetch;
+    setPetLang('en');
+    try {
+      await assert.rejects(() => sendChat('http://127.0.0.1/dsh-pet-7340/chat', 'hi'), /invalid chat response/);
+    } finally {
+      globalThis.fetch = original;
+      resetPetLang();
     }
   });
 });

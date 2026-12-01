@@ -1,9 +1,10 @@
 /** 设置页菜单列表的行模型：配置数组 ↔ 「已显示 / 未显示」两段；全勾按目录序时折回空数组（= 没配过）。 */
-import { MENU_DESKTOP_ONLY, MENU_LABELS, MENU_ORDER, type MenuItemId } from './catalog.ts';
+import { MENU_DESKTOP_ONLY, MENU_ORDER, menuLabel, type MenuItemId } from './catalog.ts';
 
 /** 列表里的一行。 */
 export interface MenuSelectionRow {
   readonly id: MenuItemId;
+  /** 建行那一刻的语言下的文案；行跨过语言切换时按 id 用 {@link menuLabel} 重取。 */
   readonly label: string;
   readonly desktopOnly: boolean;
   readonly on: boolean;
@@ -29,7 +30,7 @@ export function menuSelectionRows(selected: readonly string[] | undefined): Menu
   }
   const row = (id: MenuItemId, isOn: boolean): MenuSelectionRow => ({
     id,
-    label: MENU_LABELS[id],
+    label: menuLabel(id),
     desktopOnly: MENU_DESKTOP_ONLY.has(id),
     on: isOn,
   });

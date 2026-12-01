@@ -4,6 +4,8 @@
  * @module dsh-pet/src/host/voice/types
  */
 
+import { providerText } from '../locales/index.ts';
+
 /** 一个可选音色；`id` 只在所属 provider 内唯一。 */
 export interface VoiceInfo {
   /** provider 内的音色 id；不含 `/`。 */
@@ -129,49 +131,49 @@ function isFilledString(value: unknown): value is string {
  * @throws {TypeError} 任一字段缺失、类型不符或音色 id 重复时。
  */
 export function validateVoiceProvider(def: unknown): asserts def is VoiceProvider {
-  if (!def || typeof def !== 'object') throw new TypeError('语音 provider 定义必须是对象');
+  if (!def || typeof def !== 'object') throw new TypeError(providerText('voice.notObject'));
   const provider = def as Record<string, unknown>;
 
   if (typeof provider.id !== 'string' || !PROVIDER_ID_PATTERN.test(provider.id)) {
-    throw new TypeError(`provider id 必须是小写 kebab-case，收到 ${JSON.stringify(provider.id)}`);
+    // String() 包一层：JSON.stringify(undefined) 不是字符串，模板里要照旧显示成 undefined
+    throw new TypeError(providerText('provider.idInvalid', { got: String(JSON.stringify(provider.id)) }));
   }
+  const id = provider.id;
   if (!isFilledString(provider.name)) {
-    throw new TypeError(`provider ${provider.id} 的 name 必须是非空字符串`);
+    throw new TypeError(providerText('provider.nameInvalid', { id }));
   }
   if (typeof provider.synthesize !== 'function') {
-    throw new TypeError(`provider ${provider.id} 的 synthesize 必须是函数`);
+    throw new TypeError(providerText('voice.synthesizeInvalid', { id }));
   }
 
   const format = provider.format;
   if (format !== undefined && format !== 'mp3' && format !== 'wav') {
-    throw new TypeError(`provider ${provider.id} 的 format 必须是 mp3 或 wav，收到 ${JSON.stringify(format)}`);
+    throw new TypeError(providerText('voice.formatInvalid', { id, got: String(JSON.stringify(format)) }));
   }
 
   const timeoutMs = provider.timeoutMs;
   if (timeoutMs !== undefined && (typeof timeoutMs !== 'number' || !Number.isFinite(timeoutMs) || timeoutMs <= 0)) {
-    throw new TypeError(`provider ${provider.id} 的 timeoutMs 必须是正有限数，收到 ${JSON.stringify(timeoutMs)}`);
+    throw new TypeError(providerText('provider.timeoutInvalid', { id, got: String(JSON.stringify(timeoutMs)) }));
   }
 
   const voices = provider.voices;
   if (!Array.isArray(voices) || voices.length === 0) {
-    throw new TypeError(`provider ${provider.id} 的 voices 必须是非空数组`);
+    throw new TypeError(providerText('voice.voicesInvalid', { id }));
   }
 
   const seen = new Set<string>();
   for (const rawVoice of voices) {
     if (!rawVoice || typeof rawVoice !== 'object') {
-      throw new TypeError(`provider ${provider.id} 的 voices 项必须是对象`);
+      throw new TypeError(providerText('voice.voiceNotObject', { id }));
     }
     const voice = rawVoice as Record<string, unknown>;
     if (!isFilledString(voice.id) || voice.id.includes(VOICE_ID_SEPARATOR)) {
-      throw new TypeError(
-        `provider ${provider.id} 的音色 id 必须是非空且不含 '/' 的字符串，收到 ${JSON.stringify(voice.id)}`,
-      );
+      throw new TypeError(providerText('voice.voiceIdInvalid', { id, got: String(JSON.stringify(voice.id)) }));
     }
     if (!isFilledString(voice.name)) {
-      throw new TypeError(`provider ${provider.id} 的音色 ${voice.id} 缺少 name`);
+      throw new TypeError(providerText('voice.voiceNameMissing', { id, voice: voice.id }));
     }
-    if (seen.has(voice.id)) throw new TypeError(`provider ${provider.id} 的音色 id 重复: ${voice.id}`);
+    if (seen.has(voice.id)) throw new TypeError(providerText('voice.voiceIdDuplicate', { id, voice: voice.id }));
     seen.add(voice.id);
   }
 }

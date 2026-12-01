@@ -2,15 +2,18 @@
  * 消息头像与消息节点的渲染契约：头像地址必须按素材根与版本号生成。
  *
  * 只钉节点属性，不引 jsdom；用假的 `h` 记录树。
+ * 动作键另钉一条：读屏名里的动作名是显示名（英文界面换成英文），点播仍按动作 id。
  * 跑法：node --experimental-strip-types --test src/client/chat/view-message.test.ts
  */
-import { describe, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { avatarNode, messageNode } from './view-message.ts';
+import { avatarNode, messageNode, roundNode } from './view-message.ts';
 import { ROUTE_PATH } from '../../shared/constants.ts';
+import { formatText, resetPetLang, setPetLang } from '../../shared/lang.ts';
 import type { ChatMessageView } from './api.ts';
 import type { ChatPanelRuntime } from './runtime.ts';
+import { en } from './locales/en.ts';
 import { zh } from './locales/zh.ts';
 
 interface Node {
@@ -74,5 +77,52 @@ describe('messageNode', () => {
     }) as unknown as Node;
     const avatar = (node.props.children as unknown[])[0] as Node;
     assert.equal(avatar.tag, 'svg');
+  });
+});
+
+describe('roundNode —— 动作键', () => {
+  afterEach(() => {
+    resetPetLang();
+  });
+
+  /** 摊平节点树。 */
+  const flatten = (node: unknown): Node[] => {
+    if (node === null || node === undefined || typeof node !== 'object') return [];
+    if (Array.isArray(node)) return node.flatMap(flatten);
+    const element = node as Node;
+    return [element, ...flatten(element.props?.children)];
+  };
+
+  /** 用给定字典渲染一轮带动作的回答，返回动作键并记下点播请求。 */
+  const actionButton = (dict: Record<string, string>, played: string[]): Node | undefined => {
+    const translate = ((key: string, params?: Record<string, unknown>) =>
+      formatText(dict[key] ?? key, params)) as unknown as ChatPanelRuntime['t'];
+    const state = {
+      selected: [],
+      selecting: false,
+      speaking: null,
+      assetRoot: 'main',
+      avatarVersion: 1,
+      showImage: () => {},
+      speakRound: () => {},
+      toggleRound: () => {},
+      playAction: (action: string) => played.push(action),
+    };
+    const round = { ts: 5, assistant: { role: 'assistant', text: '好耶', ts: 5, action: '优雅女仆舞' } };
+    const tree = roundNode({ h, t: translate } as ChatPanelRuntime, state as never, round as never);
+    return flatten(tree).find((node) => node.props.className === 'pet-chat-action');
+  };
+
+  test('中文：读屏名里是动作 id 本身', () => {
+    assert.equal(actionButton(zh, [])?.props['aria-label'], '播放动作：优雅女仆舞');
+  });
+
+  test('英文：读屏名换成英文显示名，点一下仍按动作 id 点播', () => {
+    setPetLang('en');
+    const played: string[] = [];
+    const button = actionButton(en, played);
+    assert.equal(button?.props['aria-label'], 'Play action: Elegant maid dance');
+    (button?.props.onClick as (event: { stopPropagation: () => void }) => void)({ stopPropagation: () => {} });
+    assert.deepEqual(played, ['优雅女仆舞'], '点播必须用动作 id，不能用显示名');
   });
 });

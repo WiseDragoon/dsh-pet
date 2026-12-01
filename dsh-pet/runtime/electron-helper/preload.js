@@ -58,6 +58,11 @@ contextBridge.exposeInMainWorld('petBridge', {
   focusDshHost() {
     ipcRenderer.send('pet:focus-host');
   },
+  // 界面语言变了（/state 的 sections.locale）：主进程据此按新语言重建托盘菜单与提示。
+  // 托盘在主进程、读不到渲染端的共享层，只能由这里转告；只认 zh / en，其余按 zh。
+  setLang(lang) {
+    ipcRenderer.send('pet:set-lang', lang === 'en' ? 'en' : 'zh');
+  },
   // 截一帧桌面（宠物所在那块屏）：一次性读取，不建流、不留存。
   // 返回 { mediaType, data, width, height, bytes } 或 null（取不到画面）。
   captureScreen() {

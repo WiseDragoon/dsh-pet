@@ -4,7 +4,8 @@
  * @module dsh-pet/src/host/index
  */
 import { createHostSetup } from './plugin/setup.ts';
-import { readAllConfig } from './config.ts';
+import { readAllConfig, readLanguageSetting } from './config.ts';
+import { createHostLang, dshLocalePreference, systemLocale } from './lang.ts';
 import { currentEnvironment, setCityProvider } from './environment.ts';
 import { createHttpRoute, registerHttpRoute } from './plugin/http-route.ts';
 import { registerLifecycle } from './plugin/lifecycle.ts';
@@ -17,6 +18,7 @@ import { createDesktopHelper } from './plugin/desktop-helper.ts';
 import { createBalancePoll } from './plugin/balance-poll.ts';
 import { createChatMemory } from './plugin/chat-memory.ts';
 import { generateChat } from './chat.ts';
+import { rewriteQuerySystem } from './prompts/locales/index.ts';
 import { ensurePowerContextMemory } from './memory/powercontext.ts';
 import { createSessionNotify } from './plugin/session-notify.ts';
 import { createPetLookup } from './plugin/pet-lookup.ts';
@@ -41,10 +43,6 @@ export const name = 'pet';
 /** 需要注入的服务：webServer（路由）+ agentDefaultModel（当前服务商）+ credentials（凭证）+ llm（对话模型调用）+ commands（/balance 斜杠命令）+ connection（桌面 Helper「打开 AI 设置」用的已鉴权站点 URL） */
 export const inject = ['webServer', 'agentDefaultModel', 'credentials', 'llm', 'commands', 'connection'];
 
-/** 检索查询的改写提示词：结合最近几轮还原指代，只要一条能拿去检索的查询，不要解释、不要多行。 */
-const REWRITE_QUERY_SYSTEM =
-  '把用户这句话改写成一条用于检索长期记忆的查询：结合最近几轮对话还原「它」「那个」「继续」这类指代，保留检索需要的名词与限定词，去掉寒暄、语气词与称呼，不要解释、不要引号、不要换行。只输出这条查询本身。';
-
 /** 宿主插件主体：注册 `/dsh-pet-7340` 前缀路由与斜杠命令（/balance /pet /chat）；ctx 暂用 any（peer 类型包本地不可解析）。 */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- DSH 注入的 ctx（webServer/locale 等 service 无静态类型）
 export function apply(ctx: any): void {
@@ -63,6 +61,23 @@ export function apply(ctx: any): void {
     EXTERNAL_WORK_SESSION,
     nextExternalWorkSeq,
   } = setup;
+  // 宠物语言：必须先于一切产出文案与读配置的装配——内置默认配置按语言取，宿主文案按语言取。
+  // 来源依次是配置强制、DSH 语言设置、页面上报（见 routes/locale）、系统语言；结果推进 sections.locale。
+  const lang = createHostLang({
+    setting: () => readLanguageSetting(configPaths),
+    dshPreference: () => dshLocalePreference(setup.optionalService('settings')),
+    systemLocale,
+    publish: (resolved) => state.writeSection('locale', resolved),
+  });
+  lang.refresh();
+  // DSH 的语言设置变了（用户在 DSH 设置里切语言）：重新解析；监听随插件卸载解除。
+  ctx.effect(
+    () =>
+      ctx.on('settings/document-updated', (ns: unknown) => {
+        if (ns === 'locale') lang.refresh();
+      }),
+    'dsh-pet: locale preference',
+  );
   const workStatusBridge = createWorkStatusBridge({ state, workStatus, EXTERNAL_WORK_SESSION });
   const { publishWorkStatus, stopWorkStatusFlush } = workStatusBridge;
   const downloadReport = createDownloadReport({
@@ -157,7 +172,8 @@ export function apply(ctx: any): void {
       if (!enabled) return undefined;
       const result = await generateChat({
         ctx,
-        system: REWRITE_QUERY_SYSTEM,
+        // 改写提示词按当前宠物语言现取：英文时让模型用英文写检索查询
+        system: rewriteQuerySystem(),
         history,
         userText,
         pool: [],
@@ -204,6 +220,7 @@ export function apply(ctx: any): void {
     }),
     // 长期记忆实现目录：设置页据此渲染下拉，配置项 memoryProvider 的取值就来自它
     memory: { list: listChatMemoryProviders },
+    lang,
   };
   const httpRoute = createHttpRoute(deps);
   registerHttpRoute(ctx, httpRoute.handlePetRoute);

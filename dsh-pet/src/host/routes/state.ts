@@ -7,6 +7,7 @@
  */
 import { parseStateWaitQuery } from '../state.ts';
 import { type RouteResult } from '../http.ts';
+import { apiText } from '../locales/index.ts';
 import { HOST_WORK_STATUS_STATES, TASK_TEXT_MAX, type HostWorkStatusState } from '../work-status.ts';
 import type { PetRouteDeps, RouteInput } from './types.ts';
 import { failResult, invalidJson, methodNotAllowed, okResult, payloadTooLarge } from './result.ts';
@@ -124,7 +125,10 @@ export async function handleStateRoutes(deps: PetRouteDeps, input: RouteInput): 
     const payload = parsed as { state?: unknown; task?: unknown };
     const state = payload.state;
     if (typeof state !== 'string' || !(HOST_WORK_STATUS_STATES as readonly string[]).includes(state))
-      return failResult('bad-request', `state 必须是 ${HOST_WORK_STATUS_STATES.join(' / ')} 之一`);
+      return failResult(
+        'bad-request',
+        apiText('workStatus.stateInvalid', { states: HOST_WORK_STATUS_STATES.join(' / ') }),
+      );
     let task: string | null | undefined;
     if (Object.prototype.hasOwnProperty.call(payload, 'task')) {
       if (payload.task === null) {

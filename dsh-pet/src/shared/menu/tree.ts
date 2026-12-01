@@ -2,12 +2,16 @@
  * 菜单树构建：从动画清单与第三方注册项拼出层级，并做镜像动画过滤。
  *
  * 不碰 DOM；输入是配置与注册数据，输出是纯对象树。
- * 必须始终成立：同一份输入必得同一棵树，层级顺序稳定。
+ * 必须始终成立：同一份输入在同一语言下必得同一棵树，层级顺序稳定；文案在建树时按当前语言现取，
+ * 动作、动画名与图名这些身份字段不随语言变。
  * @module dsh-pet/src/shared/menu/tree
  */
-import { DISPLAY_HOTKEY_HINTS, DISPLAY_ORDER } from '../display-hotkey.ts';
-import { type Animations, type Category, type PetDisplay } from '../types.ts';
-import { MENU_LABELS } from './catalog.ts';
+import { animationLabel, categoryLabel } from '../asset-labels.ts';
+import { DISPLAY_ORDER, displayHotkeyHints } from '../display-hotkey.ts';
+import { menuText, type MenuKey } from '../locales/index.ts';
+import { sleepHotkeyHint } from '../sleep-hotkey.ts';
+import { type Animations, type Category } from '../types.ts';
+import { menuLabel } from './catalog.ts';
 import type { MenuBranch, MenuLeaf, MenuMoreItem, MenuNode } from './types.ts';
 
 /** 睡着时仍然放行的菜单动作：维护类、「叫醒它」本身，以及第三方菜单项。
@@ -19,31 +23,48 @@ const SLEEP_ALLOWED_ACTIONS: readonly string[] = ['sleep', 'wake', 'home', 'set-
 export const isSleepAllowedAction = (action: string | undefined): boolean =>
   action !== undefined && SLEEP_ALLOWED_ACTIONS.includes(action);
 
-/** 四个显示位置的菜单文案；键是 {@link DISPLAY_ORDER} 的元素，顺序以那边为准。 */
-const DISPLAY_LABELS: Readonly<Record<PetDisplay, string>> = {
-  web: '仅网页',
-  desktop: '仅桌面',
-  both: '两者',
-  none: '都不',
-};
-
-/** 「显示位置」子菜单：两端注入同一份，文案与设置页的显示位置下拉框一致。
+/** 「显示位置」子菜单：两端注入同一份，文案与设置页的显示位置下拉框一致（按当前语言现取）。
  *  两端各写一份必然漂移，而这一项语义对称：桌面端用它把宠物送走，浏览器端用它送到桌面。
  *  「都不」是单向门（恢复入口是设置页），其余三个值都能从某一端改回来。
  *  右侧键帽由 `1`-`4` 数字键的同一份顺序派生，改顺序只改 {@link DISPLAY_ORDER}。 */
-export const displayMenuBranch = (): MenuBranch => ({
-  id: 'display',
-  label: MENU_LABELS.display,
-  children: DISPLAY_ORDER.map((display, index): MenuLeaf => ({
-    label: DISPLAY_LABELS[display],
-    action: 'set-display',
-    display,
-    hint: DISPLAY_HOTKEY_HINTS[index],
-  })),
-});
+export const displayMenuBranch = (): MenuBranch => {
+  const hints = displayHotkeyHints();
+  return {
+    id: 'display',
+    label: menuLabel('display'),
+    children: DISPLAY_ORDER.map((display, index): MenuLeaf => ({
+      label: menuText(`display.${display}`),
+      action: 'set-display',
+      display,
+      hint: hints[index],
+    })),
+  };
+};
 
-/** 第三方菜单项统一收在这个一级菜单下（宿主自己的菜单项不进这里）。 */
-export const MORE_MENU_LABEL = MENU_LABELS.more;
+/** 睡觉入口：睡着时是「起来」（点它等于叫醒），醒着时是「睡觉」；两端同一份文案与键帽。 */
+export function sleepMenuLeaf(asleep: boolean): MenuLeaf {
+  return asleep
+    ? { label: menuText('sleep.wake'), action: 'wake', hint: sleepHotkeyHint() }
+    : { label: menuText('sleep.sleep'), action: 'sleep', hint: sleepHotkeyHint() };
+}
+
+/** 桌面菜单首项的去向：桌面应用唤起主窗口 / 独立模式打开本机 AI 设置页 / web 宿主打开站点。 */
+export type OpenSiteTarget = 'desktop' | 'standalone' | 'web';
+
+/** 桌面菜单首项的文案随去向变（打开软件 / 打开 AI 设置 / 打开网站），按当前语言现取。 */
+export function openSiteLabel(target: OpenSiteTarget): string {
+  return menuText(`open.${target}`);
+}
+
+/**
+ * 「修饰键 + 左键呼出 DSH」的键帽文案。
+ *
+ * @param modifier - 修饰键名，由调用方按平台给（macOS 是 `Cmd`，其余是 `Ctrl`）。
+ * @returns 按当前语言拼好的提示，如「Ctrl+左键」。
+ */
+export function openShortcutHint(modifier: string): string {
+  return menuText('open.shortcut', { key: modifier });
+}
 
 /** 从 /state 的 sections.menu.data 里读出本端要显示的第三方菜单项。
  *  target 等于本端身份或 both 才收；target 缺失或不认识时按 both 处理——老宿主没有这个字段，
@@ -95,36 +116,42 @@ export function buildMoreBranch(items: readonly MenuMoreItem[]): MenuBranch | nu
     }
     branch.children.push({ label: item.label, action: 'third-party', owner: item.owner });
   }
-  return children.length > 0 ? { id: 'more', label: MORE_MENU_LABEL, children } : null;
+  return children.length > 0 ? { id: 'more', label: menuLabel('more'), children } : null;
 }
 
-/** 事件名 → 分类标签（无映射时用事件名本身）。 */
-const EVENT_LABELS: Record<string, string> = {
-  balance: '余额档位',
-  whisper: '碎碎念',
-  workStatus: '工作状态',
-};
+/** 事件名 → 分类标签的字典键（无映射时用事件名本身）；用 Map 是因为事件名来自配置，可能撞上原型键。 */
+const EVENT_LABEL_KEYS: ReadonlyMap<string, MenuKey> = new Map<string, MenuKey>([
+  ['balance', 'event.balance'],
+  ['whisper', 'event.whisper'],
+  ['workStatus', 'event.workStatus'],
+]);
 
-/** 把动画名包成叶子。 */
-export const leaf = (anim: string): MenuLeaf => ({ label: anim, anim });
+/** 事件分类的显示名：认识的事件按当前语言取字典，不认识的（第三方新增）原样显示事件名。 */
+function eventLabel(key: string): string {
+  const textKey = EVENT_LABEL_KEYS.get(key);
+  return textKey === undefined ? key : menuText(textKey);
+}
+
+/** 把动画名包成叶子：显示名按当前语言取，点播仍按动画名本身。 */
+export const leaf = (anim: string): MenuLeaf => ({ label: animationLabel(anim), anim });
 
 /** 由成品 animations 配置推导菜单树：一级「动作」→ 二级分类 → 三级动画名；空池与空分类自动省略。 */
 export function buildMenuTree(animations: Animations): MenuNode[] {
   const groups: MenuNode[] = [];
-  const pools: Array<[string, string[]]> = [
-    ['待机', animations.idle],
-    ['转向', animations.turn],
-    ['拖拽', animations.drag],
-    ['点击回应', animations.clicks],
-    ['移动', animations.moves.actions.map((m) => m.name)],
+  const pools: Array<[MenuKey, string[]]> = [
+    ['pool.idle', animations.idle],
+    ['pool.turn', animations.turn],
+    ['pool.drag', animations.drag],
+    ['pool.clicks', animations.clicks],
+    ['pool.moves', animations.moves.actions.map((m) => m.name)],
   ];
-  for (const [label, pool] of pools) {
-    if (pool.length) groups.push({ label, children: pool.map(leaf) });
+  for (const [key, pool] of pools) {
+    if (pool.length) groups.push({ label: menuText(key), children: pool.map(leaf) });
   }
   // 随机动作分类：noMirror 分类照样可点播，播放端朝右时强制朝左（见 isNoMirrorAnimation）
   const cats = (animations.categories ?? []).filter((c) => c.actions.length > 0);
   for (const c of cats) {
-    groups.push({ label: c.id, children: c.actions.map(leaf) });
+    groups.push({ label: categoryLabel(c.id), children: c.actions.map(leaf) });
   }
   // 事件动画：每个事件一个分类，不来自随机链；数组槽位展平为逐个叶子，候选都可点播预览。
   const events = animations.events ?? {};
@@ -135,10 +162,10 @@ export function buildMenuTree(animations: Animations): MenuNode[] {
       if (typeof slot === 'string') names.push(slot);
       else names.push(...slot);
     }
-    if (names.length) groups.push({ label: EVENT_LABELS[key] ?? key, children: names.map(leaf) });
+    if (names.length) groups.push({ label: eventLabel(key), children: names.map(leaf) });
   }
   if (!groups.length) return [];
-  return [{ id: 'anim', label: MENU_LABELS.anim, children: groups }];
+  return [{ id: 'anim', label: menuLabel('anim'), children: groups }];
 }
 
 /** 该动画是否属于 noMirror 分类（文字类）：朝右镜像时点播前强制朝左，避免文字镜像。 */

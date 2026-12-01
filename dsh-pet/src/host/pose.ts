@@ -4,12 +4,14 @@
  * 负责收窄渲染端上报，并按宠物存一份最近的位置供外部读取：桌面端一窗一只，位置全局只有一份。
  * 上报是变化时推 + 节流，不是轮询；宿主只存内存，不写 /state。
  * 不负责网页端：网页宠物的位置天生每页一份，走页面内的只读服务 petApi7340。
- * 依赖无（纯内存态，宿主重启即空），字段名与坐标口径与网页端一致。
+ * 只依赖文案字典（./locales）；纯内存态，宿主重启即空，字段名与坐标口径与网页端一致。
  * 始终成立：快照没有 TTL，updatedAt 是调用方判断这份实况有多新的唯一依据。
  * 契约见 API.md 与 openapi.yaml。
  *
  * @module dsh-pet/src/host/pose
  */
+
+import { apiText } from './locales/index.ts';
 
 /** 朝向（与 POST /anim 的 facing、shared/state.ts 的 PetFacing 同词）。 */
 export type PoseFacing = 'left' | 'right';
@@ -40,15 +42,15 @@ export function normalizePoseInput(
   raw: unknown,
 ): { ok: true; pose: PoseInput } | { ok: false; reason: 'bad-request'; message: string } {
   const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
-  if (!o) return { ok: false, reason: 'bad-request', message: '请求体必须是对象：{ x, y, facing }' };
+  if (!o) return { ok: false, reason: 'bad-request', message: apiText('pose.bodyInvalid') };
   if (typeof o.x !== 'number' || !Number.isFinite(o.x)) {
-    return { ok: false, reason: 'bad-request', message: 'x 必须是有限数字（归一化横坐标）' };
+    return { ok: false, reason: 'bad-request', message: apiText('pose.xInvalid') };
   }
   if (typeof o.y !== 'number' || !Number.isFinite(o.y)) {
-    return { ok: false, reason: 'bad-request', message: 'y 必须是有限数字（归一化纵坐标）' };
+    return { ok: false, reason: 'bad-request', message: apiText('pose.yInvalid') };
   }
   if (o.facing !== 'left' && o.facing !== 'right') {
-    return { ok: false, reason: 'bad-request', message: 'facing 必须是 left / right' };
+    return { ok: false, reason: 'bad-request', message: apiText('facing.invalid') };
   }
   return { ok: true, pose: { x: o.x, y: o.y, facing: o.facing } };
 }

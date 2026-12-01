@@ -5,13 +5,23 @@
  * 内嵌而不是浮层：桌面宠物窗口只比宠物大一圈，浮层会被窗口边缘裁掉；面板向上长，两端一致。
  * 显隐由面板的折叠容器控制（这里不设 hidden，display:none 会让折叠过渡失效），本模块只报告
  * aria-expanded 与 onOpenChange；值写成 `YYYY-MM-DDTHH:mm`，提醒链路不感知这里。
+ * 文案按当前语言现取，语言切换后由面板调 relabel 整块重写。
  * @module dsh-pet/src/shared/todo/due-picker
  */
+import { todoText } from '../locales/index.ts';
 import { monthCells } from './calendar.ts';
-import { dueLabel, formatDateTimeLocal } from './format.ts';
+import { dueLabel, formatDateTimeLocal, monthNameOf } from './format.ts';
 
-/** 周一为一周首日，与国内日历习惯一致。 */
-const WEEK_HEAD = ['一', '二', '三', '四', '五', '六', '日'] as const;
+/** 表头的字典键：周一为一周首日，与国内日历习惯一致。 */
+const WEEK_HEAD_KEYS = [
+  'calendar.mon',
+  'calendar.tue',
+  'calendar.wed',
+  'calendar.thu',
+  'calendar.fri',
+  'calendar.sat',
+  'calendar.sun',
+] as const;
 
 /** 分钟档位：与提醒的最短间隔一致，避免选出提醒策略分辨不出的时刻。 */
 const MINUTE_STEP = 5;
@@ -34,6 +44,8 @@ export interface DuePicker {
   close(): void;
   /** 回到「无期限」并收起。 */
   reset(): void;
+  /** 按当前语言重写全部文案（语言切换时调用），已选的值与展开状态不变。 */
+  relabel(): void;
   /** 摘掉文档监听。 */
   dispose(): void;
 }
@@ -64,9 +76,13 @@ interface PickerDom {
   prev: HTMLButtonElement;
   next: HTMLButtonElement;
   title: HTMLSpanElement;
+  week: HTMLDivElement;
   grid: HTMLDivElement;
+  today: HTMLButtonElement;
+  clear: HTMLButtonElement;
   hourChip: HTMLButtonElement;
   minuteChip: HTMLButtonElement;
+  done: HTMLButtonElement;
 }
 
 /** 两位补零。 */
@@ -89,55 +105,63 @@ function makeButton(className: string, text?: string): HTMLButtonElement {
   return button;
 }
 
-/** 建整个选择器的 DOM（尚未挂进文档）。 */
+/** 建整个选择器的 DOM（尚未挂进文档）；文案留给 {@link labelPicker} 与 renderPicker 写。 */
 function buildPickerDom(): PickerDom {
-  const el = makeButton('dsh-pet-todo-due', '无期限');
+  const el = makeButton('dsh-pet-todo-due');
   el.setAttribute('aria-haspopup', 'dialog');
   el.setAttribute('aria-expanded', 'false');
-  el.setAttribute('aria-label', '提醒时间（可选）');
 
   const calendar = make('div', 'dsh-pet-todo-cal');
   calendar.setAttribute('role', 'dialog');
-  calendar.setAttribute('aria-label', '选择提醒时间');
 
   const head = make('div', 'dsh-pet-todo-cal-head');
   const prev = makeButton('dsh-pet-todo-cal-nav', '‹');
   prev.dataset.act = 'prev';
-  prev.setAttribute('aria-label', '上个月');
   const title = make('span', 'dsh-pet-todo-cal-title');
   const next = makeButton('dsh-pet-todo-cal-nav', '›');
   next.dataset.act = 'next';
-  next.setAttribute('aria-label', '下个月');
   head.append(prev, title, next);
 
   const week = make('div', 'dsh-pet-todo-cal-week');
-  for (const name of WEEK_HEAD) {
-    const cell = make('span', '');
-    cell.textContent = name;
-    week.appendChild(cell);
-  }
   const grid = make('div', 'dsh-pet-todo-cal-grid');
 
   const foot = make('div', 'dsh-pet-todo-cal-foot');
-  const today = makeButton('dsh-pet-todo-cal-act', '今天');
+  const today = makeButton('dsh-pet-todo-cal-act');
   today.dataset.act = 'today';
-  const clear = makeButton('dsh-pet-todo-cal-act', '清除');
+  const clear = makeButton('dsh-pet-todo-cal-act');
   clear.dataset.act = 'clear';
   const grow = make('span', 'dsh-pet-todo-cal-grow');
   const hourChip = makeButton('dsh-pet-todo-cal-chip', '09');
   hourChip.dataset.act = 'hour';
-  hourChip.setAttribute('aria-label', '选择小时');
   const colon = make('span', 'dsh-pet-todo-cal-colon');
   colon.textContent = ':';
   const minuteChip = makeButton('dsh-pet-todo-cal-chip', '00');
   minuteChip.dataset.act = 'minute';
-  minuteChip.setAttribute('aria-label', '选择分钟');
-  const done = makeButton('dsh-pet-todo-cal-act', '完成');
+  const done = makeButton('dsh-pet-todo-cal-act');
   done.dataset.act = 'done';
   foot.append(today, clear, grow, hourChip, colon, minuteChip, done);
 
   calendar.append(head, week, grid, foot);
-  return { el, calendar, prev, next, title, grid, hourChip, minuteChip };
+  return { el, calendar, prev, next, title, week, grid, today, clear, hourChip, minuteChip, done };
+}
+
+/** 写入不随选中值变化的文案（无障碍标签、表头、底部按钮）；建好时写一次，语言切换时再写一次。 */
+function labelPicker(dom: PickerDom): void {
+  dom.el.setAttribute('aria-label', todoText('calendar.dueAria'));
+  dom.calendar.setAttribute('aria-label', todoText('calendar.aria'));
+  dom.prev.setAttribute('aria-label', todoText('calendar.prev'));
+  dom.next.setAttribute('aria-label', todoText('calendar.next'));
+  dom.hourChip.setAttribute('aria-label', todoText('calendar.pickHour'));
+  dom.minuteChip.setAttribute('aria-label', todoText('calendar.pickMinute'));
+  dom.today.textContent = todoText('calendar.today');
+  dom.clear.textContent = todoText('calendar.clear');
+  dom.done.textContent = todoText('calendar.done');
+  dom.week.textContent = '';
+  for (const key of WEEK_HEAD_KEYS) {
+    const cell = make('span', '');
+    cell.textContent = todoText(key);
+    dom.week.appendChild(cell);
+  }
 }
 
 /** 同一个自然日（忽略时分）。 */
@@ -169,7 +193,14 @@ function renderDays(dom: PickerDom, state: PickerState): void {
     button.classList.toggle('is-out', cell.out);
     button.classList.toggle('is-today', sameDay(today, date));
     button.dataset.ts = String(date.getTime());
-    button.setAttribute('aria-label', `${date.getMonth() + 1}月${date.getDate()}日`);
+    button.setAttribute(
+      'aria-label',
+      todoText('calendar.dayAria', {
+        month: date.getMonth() + 1,
+        day: date.getDate(),
+        monthName: monthNameOf(date, 'long'),
+      }),
+    );
     dom.grid.appendChild(button);
   }
 }
@@ -182,7 +213,7 @@ function renderNumbers(dom: PickerDom, state: PickerState): void {
   for (let value = 0; value < count; value += step) {
     const button = cellButton(pad2(value), (isHour ? state.hour : state.minute) === value);
     button.dataset.num = String(value);
-    button.setAttribute('aria-label', `${value} ${isHour ? '时' : '分'}`);
+    button.setAttribute('aria-label', todoText(isHour ? 'calendar.hourCell' : 'calendar.minuteCell', { value }));
     dom.grid.appendChild(button);
   }
 }
@@ -190,7 +221,7 @@ function renderNumbers(dom: PickerDom, state: PickerState): void {
 /** 同步按钮文案、时分标签与当前网格的标题。 */
 function syncPicker(dom: PickerDom, state: PickerState): void {
   const ms = dueMs(state);
-  dom.el.textContent = ms === null ? '无期限' : dueLabel(ms, Date.now());
+  dom.el.textContent = ms === null ? todoText('due.none') : dueLabel(ms, Date.now());
   dom.el.classList.toggle('is-set', ms !== null);
   dom.hourChip.textContent = pad2(state.hour);
   dom.minuteChip.textContent = pad2(state.minute);
@@ -198,14 +229,22 @@ function syncPicker(dom: PickerDom, state: PickerState): void {
   dom.minuteChip.classList.toggle('is-on', state.mode === 'minute');
 }
 
+/** 当前网格的标题：日期网格是「年月」，时分网格是「选择小时 / 分钟」。 */
+function pickerTitle(state: PickerState): string {
+  if (state.mode === 'hour') return todoText('calendar.pickHour');
+  if (state.mode === 'minute') return todoText('calendar.pickMinute');
+  const { view } = state;
+  return todoText('calendar.title', {
+    year: view.getFullYear(),
+    month: view.getMonth() + 1,
+    monthName: monthNameOf(view, 'long'),
+  });
+}
+
 /** 整块重画：标题、翻月按钮、网格与文案一次到位。 */
 function renderPicker(dom: PickerDom, state: PickerState): void {
   const day = state.mode === 'day';
-  dom.title.textContent = day
-    ? `${state.view.getFullYear()}年${state.view.getMonth() + 1}月`
-    : state.mode === 'hour'
-      ? '选择小时'
-      : '选择分钟';
+  dom.title.textContent = pickerTitle(state);
   dom.prev.hidden = !day;
   dom.next.hidden = !day;
   dom.grid.className = 'dsh-pet-todo-cal-grid is-' + state.mode;
@@ -307,6 +346,7 @@ export function createDuePicker(options: DuePickerOptions = {}): DuePicker {
   };
   document.addEventListener('mousedown', onDocMouseDown, true);
 
+  labelPicker(dom);
   renderPicker(dom, state);
   return {
     el: dom.el,
@@ -323,6 +363,10 @@ export function createDuePicker(options: DuePickerOptions = {}): DuePicker {
       state.mode = 'day';
       renderPicker(dom, state);
       setOpen(false);
+    },
+    relabel: () => {
+      labelPicker(dom);
+      renderPicker(dom, state);
     },
     dispose: () => document.removeEventListener('mousedown', onDocMouseDown, true),
   };

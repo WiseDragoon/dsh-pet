@@ -3,15 +3,17 @@
  * - 命中池内 → 采纳并从正文剥离标记（标记不得留在用户可见文本里）；
  * - 池外名称（模型幻觉）→ 不配图且正文原样保留（绝不因解析失败丢回复）；
  * - 只回标记不回正文 → 视为没选（否则气泡会空掉）。
+ * - 英文：配图清单用半角冒号；`[image:…]` / `[meme:…]` 两个别名同样采纳并剥离。
  *
  * 两个解析函数都是纯函数、无 LLM 依赖（选图在 memes.ts、选动作在 chat-action.ts），故本测试只 import 它们——
  * 避免拉起 chat.ts 的 @deepseek-ai/dsh-llm 依赖链。
  *
  * 跑法：node --experimental-strip-types --test src/host/chat.test.ts
  */
-import { test, describe } from 'node:test';
+import { afterEach, test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import { extractChatAction } from './chat-action.ts';
 import { extractChatImage, memeCatalog, type MemeEntry } from './memes.ts';
 
@@ -123,5 +125,28 @@ describe('图与动作标记共存 —— 两个开关同时开启时的剥离�
     assert.equal(acted.action, undefined);
     assert.equal(picked.image, undefined);
     assert.equal(picked.text, '嗯\n[图:池外图]');
+  });
+});
+
+describe('英文 —— 配图清单与标记别名', () => {
+  afterEach(() => resetPetLang());
+
+  test('memeCatalog：英文下名称与描述之间用半角冒号', () => {
+    setPetLang('en');
+    const cat = memeCatalog([{ name: '可爱', desc: 'Standard cute pose' }]);
+    assert.equal(cat, '- 可爱: Standard cute pose');
+  });
+
+  test('extractChatImage：[image:…] / [meme:…] 别名同样采纳并剥离（大小写不敏感）', () => {
+    assert.deepEqual(extractChatImage('So tired today\n[image:死掉了]', POOL), {
+      text: 'So tired today',
+      image: '死掉了',
+    });
+    assert.deepEqual(extractChatImage('Hi there\n[Meme: 可爱]', POOL), { text: 'Hi there', image: '可爱' });
+  });
+
+  test('别名同样只认池内名称：池外名称原样保留', () => {
+    const raw = 'Okay\n[image:not-in-pool]';
+    assert.deepEqual(extractChatImage(raw, POOL), { text: raw });
   });
 });

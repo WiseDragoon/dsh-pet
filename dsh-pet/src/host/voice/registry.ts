@@ -5,6 +5,7 @@
  * 只登记与查找：不合成、不缓存、不读配置。内置的 edge 也走这里注册，没有特权路径。
  * @module dsh-pet/src/host/voice/registry
  */
+import { providerText } from '../locales/index.ts';
 import {
   limitedVoiceId,
   splitVoiceId,
@@ -26,7 +27,7 @@ const providers = new Map<string, VoiceProvider>();
  */
 export function registerVoiceProvider(def: VoiceProvider): () => void {
   validateVoiceProvider(def);
-  if (providers.has(def.id)) throw new TypeError(`provider id 已被注册: ${def.id}`);
+  if (providers.has(def.id)) throw new TypeError(providerText('voice.duplicate', { id: def.id }));
   providers.set(def.id, def);
   return () => {
     if (providers.get(def.id) === def) providers.delete(def.id);

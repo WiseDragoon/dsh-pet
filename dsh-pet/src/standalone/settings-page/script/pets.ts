@@ -3,8 +3,10 @@
  *
  * 编辑的是一份草稿（state.pets），只有点保存才写盘：main 条目连同全局字段走 PUT /config，
  * 其余条目走 POST /pet-config。单只宠物的字段与增删见 ./pet-card，条目级全局字段见 ./globals。
+ * 语言设置变了的保存成功后整页重载：页面文案由服务端按当前语言生成，重载才换得了语言。
  * @module dsh-pet/src/standalone/settings-page/script/pets
  */
+import { jsText } from '../translate.ts';
 
 /** 生成宠物面板片段。 */
 export function petsScript(): string {
@@ -41,11 +43,22 @@ function pickMemory(raw) {
   };
 }
 
+/** 语言设置：只认下拉框里的取值，缺失或非法都按 auto。 */
+function pickLanguage(value) {
+  return LANGUAGE_OPTIONS.some((option) => option.value === value) ? value : 'auto';
+}
+
+/** 成品配置里 main 条目的语言设置。 */
+function configLanguage(config) {
+  return pickLanguage(config && config.main ? config.main.language : undefined);
+}
+
 function pickGlobals(main) {
   const source = main || {};
   const physics = source.physics && typeof source.physics === 'object' ? source.physics : null;
   physicsSource = physics;
   return {
+    language: pickLanguage(source.language),
     notificationsEnabled: source.notificationsEnabled !== false,
     // 与 voiceNotifyEnabled 同理：本项默认关，字段缺失时不能显示成已勾选，
     // 否则设置页显示「开」而消费端拿到 undefined 当成「关」，两边打架。
@@ -104,7 +117,7 @@ function currentPet() {
 }
 
 function entryTabs(keys) {
-  const tabs = keys.map((key) => tabButton(key === 'main' ? '默认条目' : key, key === state.entry, () => {
+  const tabs = keys.map((key) => tabButton(key === 'main' ? ${jsText('pets.mainEntry')} : key, key === state.entry, () => {
     state.entry = key;
     state.petIndex = 0;
     renderPetsPanel();
@@ -113,8 +126,8 @@ function entryTabs(keys) {
 }
 
 function packNote() {
-  return card('条目说明', null, [
-    make('p', { class: 'cardHint', text: '这个条目来自文件宠物，只保存它自己的实例；全局开关与语音外观在「默认条目」里改。' }),
+  return card(${jsText('pets.packTitle')}, null, [
+    make('p', { class: 'cardHint', text: ${jsText('pets.packNote')} }),
   ]);
 }
 
@@ -143,6 +156,7 @@ function physicsBody() {
 
 function petsBody() {
   return Object.assign({ pets: state.pets.main }, {
+    language: state.globals.language,
     notificationsEnabled: state.globals.notificationsEnabled,
     notifyWhenFocused: state.globals.notifyWhenFocused,
     clickSoundEnabled: state.globals.clickSoundEnabled,
@@ -177,25 +191,27 @@ async function savePets() {
   const status = byId('pet-status');
   const saveBtn = byId('pet-save');
   if (state.entry === 'main' && currentPets().length === 0) {
-    setStatus(status, '默认条目至少要保留一只宠物，否则宿主会拒绝保存。', 'error');
+    setStatus(status, ${jsText('pets.needOne')}, 'error');
     return;
   }
+  const languageBefore = configLanguage(state.config);
+  const languageSent = state.globals.language;
   saveBtn.disabled = true;
-  setStatus(status, '正在保存…');
+  setStatus(status, ${jsText('pets.saving')});
   try {
     let merged;
     if (state.entry === 'main') {
       merged = await callApi('PUT', '/config', petsBody());
       if (merged && merged.ok === false && merged.reason === 'user-config-unparsable') {
-        const file = merged.userFile ? String(merged.userFile) : '用户配置';
+        const file = merged.userFile ? String(merged.userFile) : ${jsText('paths.user')};
         const confirmed = await confirmDialog({
-          title: '配置文件无法解析',
-          text: file + '\\n继续保存会按白名单重建这个文件，里面其它内容会丢失。',
-          confirmLabel: '覆盖保存',
+          title: ${jsText('pets.unparsableTitle')},
+          text: fmt(${jsText('pets.unparsableText')}, { file: file }),
+          confirmLabel: ${jsText('pets.overwrite')},
           danger: true,
         });
         if (!confirmed) {
-          setStatus(status, '已取消保存。', 'error');
+          setStatus(status, ${jsText('pets.cancelled')}, 'error');
           return;
         }
         merged = await callApi('PUT', '/config?force=1', petsBody());
@@ -204,13 +220,17 @@ async function savePets() {
       merged = await callApi('POST', '/pet-config', { entry: state.entry, pets: currentPets() });
     }
     if (!merged || merged.ok === false) {
-      setStatus(status, (merged && (merged.message || merged.reason)) || '宿主拒绝了这次保存。', 'error');
+      setStatus(status, (merged && (merged.message || merged.reason)) || ${jsText('pets.rejected')}, 'error');
       return;
     }
     initDrafts(merged);
     markDirty(false);
+    if (state.entry === 'main' && languageSent !== languageBefore) {
+      location.reload();
+      return;
+    }
     renderPetsPanel();
-    setStatus(status, '已保存到本机。', 'ok');
+    setStatus(status, ${jsText('common.saved')}, 'ok');
   } catch (error) {
     setStatus(status, error && error.message ? error.message : String(error), 'error');
   } finally {

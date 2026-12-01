@@ -6,10 +6,11 @@
  *
  * 用 Node 内置 test runner（node:test），不引入任何 npm 依赖。
  */
-import { describe, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createHearHold, isHearHotkey } from './hear-hold.ts';
+import { resetPetLang, setPetLang } from '../lang.ts';
+import { HEAR_HOTKEY_HINT, createHearHold, hearHotkeyHint, isHearHotkey } from './hear-hold.ts';
 import type { HotkeyEvent } from '../hotkey.ts';
 
 /** 只造判据用到的字段，不需要真的 KeyboardEvent。 */
@@ -164,5 +165,16 @@ describe('createHearHold', () => {
     const { hold, counts } = harness();
     assert.equal(hold.onKeyDown(ev({ repeat: true })), false);
     assert.equal(counts.press, 0);
+  });
+});
+
+describe('hearHotkeyHint —— 键帽文案跟着语言走', () => {
+  afterEach(() => resetPetLang());
+
+  test('中文「M 键」，英文只写键名', () => {
+    assert.equal(hearHotkeyHint(), HEAR_HOTKEY_HINT);
+    assert.equal(HEAR_HOTKEY_HINT, 'M 键');
+    setPetLang('en');
+    assert.equal(hearHotkeyHint(), 'M');
   });
 });

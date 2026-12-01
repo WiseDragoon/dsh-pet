@@ -6,6 +6,7 @@
  * 必须始终成立：身份字符串不变，适配器靠它生成服务商载体，对端可能据此拒绝请求。
  * @module dsh-pet/src/host/llm-call
  */
+import { speechText } from './prompts/locales/index.ts';
 
 /**
  * 调用身份：适配器据此生成服务商需要的载体（opencode-go 会翻成 `x-opencode-session`
@@ -27,17 +28,17 @@ export const PET_WHISPER_PURPOSE = 'pet-whisper';
 export const PET_CHAT_PURPOSE = 'pet-chat';
 
 /**
- * 没有正文时，按流终止原因给出要展示的原因。
+ * 没有正文时，按流终止原因给出要展示的原因（当前语言；上游给的失败消息与错误码原样透传）。
  * @param finish - 流终止块（`BlockAssembler.finish`；dsh-llm 把适配器抛错折进这里，不在流里抛出）。
  * @returns 上层拼在「对话失败：」之后的文案。
  */
 export function noTextReason(finish: unknown): string {
   const { kind, failure } = (finish ?? {}) as { kind?: unknown; failure?: unknown };
-  if (kind === 'aborted') return '生成已取消';
-  if (kind === 'max-tokens') return '输出达到上限，未产出正文';
-  if (kind !== 'error') return '模型未返回文本';
+  if (kind === 'aborted') return speechText('error.aborted');
+  if (kind === 'max-tokens') return speechText('error.maxTokens');
+  if (kind !== 'error') return speechText('error.noText');
   const { message, code } = (failure ?? {}) as { message?: unknown; code?: unknown };
   if (typeof message === 'string' && message.trim() !== '') return message;
   if (typeof code === 'string' && code.trim() !== '') return code;
-  return '未提供失败原因';
+  return speechText('error.noReason');
 }

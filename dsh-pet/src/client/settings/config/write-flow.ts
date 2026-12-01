@@ -4,6 +4,7 @@
  * 传进来的是回调而不是值：`save` 每次渲染重建，直接捕获状态会拿旧值存盘。
  * @module dsh-pet/src/client/settings/config/write-flow
  */
+import { formatText } from '../../../shared/lang.ts';
 import type { SaveFields } from './http.ts';
 import type { MergedConfig } from './read.ts';
 import type { Feedback } from '../actions.ts';
@@ -87,7 +88,8 @@ export function createWriteFlow(deps: WriteFlowDeps): WriteFlow {
       }
       // main 已落盘、部分种类没写成功：必须如实说，否则用户会以为整包都没保存。
       if (result.kind === 'partial') {
-        setMsg({ kind: 'err', text: t('savePartial').replace('{names}', result.failed.join('、')) });
+        const names = result.failed.join(t('listSeparator'));
+        setMsg({ kind: 'err', text: formatText(t('savePartial'), { names }) });
         return;
       }
       setMsg({ kind: 'err', text: t(result.kind === 'invalid' ? 'saveInvalid' : 'saveError') });

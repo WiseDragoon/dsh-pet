@@ -16,6 +16,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import {
   HELPER_STABLE_MS,
   HELPER_STOP_GRACE_MS,
@@ -241,6 +242,38 @@ test('Electron cache validation: an empty file enters the download path and repo
   assert.equal(result, undefined);
   assert.ok(logs.some((m) => m.includes('缓存无效')));
   assert.ok(logs.some((m) => m.includes('下载失败')));
+});
+
+test('下载进度给用户看的那一句随语言：英文', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'dsh-pet-cache-'));
+  const previous = process.env.DSH_HOME;
+  t.after(() => {
+    resetPetLang();
+    if (previous === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = previous;
+    rmSync(home, { recursive: true, force: true });
+  });
+  process.env.DSH_HOME = home;
+  const path = defaultElectronExe();
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, '');
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'warn', () => {});
+  setPetLang('en');
+  const logs: string[] = [];
+  // 同上：非法版本 + 仅回环的镜像，绝不真的下载。
+  await ensureElectronDownload({
+    version: 'invalid-version',
+    mirror: 'http://127.0.0.1:1/',
+    timeoutMs: 200,
+    onLog: (e) => logs.push(e.text),
+  });
+  assert.equal(logs[0], 'Electron cache is invalid — downloading it again');
+  assert.equal(logs[1], 'Downloading Electron invalid-version');
+  assert.ok(
+    logs.some((m) => m.startsWith('Electron download failed: ')),
+    logs.join(' | '),
+  );
 });
 
 describe('hasGraphicalDisplay —— 无图形环境时不拉起 Electron', () => {

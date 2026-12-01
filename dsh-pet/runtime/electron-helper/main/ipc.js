@@ -2,9 +2,10 @@
 const { BrowserWindow, desktopCapturer, screen } = require('electron');
 const { decideWindowIgnore } = require('../pointer-target.js');
 /**
- * 渲染端到主进程的 ipc：窗口跟随、飞行状态、碰撞转发、穿透翻转、输入租约与菜单首项（打开软件 / 打开 AI 设置）。
+ * 渲染端到主进程的 ipc：窗口跟随、飞行状态、碰撞转发、穿透翻转、输入租约、菜单首项（打开软件 / 打开 AI 设置）
+ * 与界面语言回报。
  *
- * 唯一的窗口状态入口是 windows 模块导出的方法与 state；本模块不自己存任何状态。
+ * 唯一的窗口状态入口是 windows 模块导出的方法与 state；本模块不自己存任何状态（语言交给装配根的回调）。
  * @module dsh-pet/runtime/electron-helper/main/ipc
  */
 
@@ -16,8 +17,15 @@ const { decideWindowIgnore } = require('../pointer-target.js');
  * @param deps.shell - Electron shell（打开站点）。
  * @param deps.openTarget - 菜单首项的去向：desktop 唤起桌面应用；其余形态交给默认浏览器打开已鉴权地址。
  * @param deps.petRoute - 宠物路由前缀。
+ * @param deps.onLang - 可选：渲染端回报界面语言（'zh' | 'en'）时调用，装配根据此重建托盘。
  */
-function registerIpc({ ipcMain, petWindows, shell, openTarget, petRoute }) {
+function registerIpc({ ipcMain, petWindows, shell, openTarget, petRoute, onLang }) {
+  // 界面语言回报：每个宠物窗口都会报一次，去重交给 onLang 的实现（同值不重建）。
+  ipcMain.on('pet:set-lang', (event, lang) => {
+    if (typeof onLang !== 'function') return;
+    onLang(lang === 'en' ? 'en' : 'zh');
+  });
+
   // 宠物窗口跟随：renderer 逐帧上报窗口内容区位置/尺寸
   ipcMain.on('pet:set-bounds', (event, bounds) => {
     const win = BrowserWindow.fromWebContents(event.sender);

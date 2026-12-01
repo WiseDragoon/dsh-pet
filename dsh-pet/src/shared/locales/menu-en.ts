@@ -1,0 +1,41 @@
+/**
+ * 右键菜单英文文案；键集必须与 zh 完全一致，缺键或多键在类型检查期报错。
+ */
+import type { MenuKey } from './menu-zh.ts';
+
+export const menuEn: Record<MenuKey, string> = {
+  'item.open-site': 'Open app / website',
+  'item.show-balance': 'Check balance',
+  'item.show-environment': 'Check weather',
+  'item.todo': 'Todo list',
+  'item.whisper': 'Whisper',
+  'item.chat': 'Chat',
+  'item.meme': 'Memes',
+  'item.sleep': 'Sleep / Wake up',
+  'item.anim': 'Actions',
+  'item.display': 'Display',
+  'item.reload': 'Reload config',
+  'item.home': 'Back to start',
+  'item.more': 'More',
+  'display.web': 'Browser only',
+  'display.desktop': 'Desktop only',
+  'display.both': 'Both',
+  'display.none': 'Neither',
+  'pool.idle': 'Idle',
+  'pool.turn': 'Turn',
+  'pool.drag': 'Drag',
+  'pool.clicks': 'Click reactions',
+  'pool.moves': 'Move',
+  'event.balance': 'Balance levels',
+  'event.whisper': 'Whisper',
+  'event.workStatus': 'Work status',
+  'meme.chat': 'Chat memes',
+  'meme.other': 'Others',
+  'sleep.sleep': 'Sleep',
+  'sleep.wake': 'Wake up',
+  'open.desktop': 'Open app',
+  'open.standalone': 'Open AI settings',
+  'open.web': 'Open website',
+  'open.shortcut': '{key}+click',
+  'hotkey.key': '{key}',
+};

@@ -7,6 +7,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../../shared/lang.ts';
 import { handleSessionRoutes } from './session.ts';
 import { PollStateStore } from '../state.ts';
 import type { RouteResult } from '../http.ts';
@@ -110,5 +111,21 @@ describe('handleSessionRoutes —— 写 sections.focusSession', () => {
     const second = state.read().sections.focusSession.data as { sessionId: string; ts: number };
     assert.equal(second.sessionId, 'session-two');
     assert.ok(second.ts >= first.ts, 'ts 用于消费端判重，不允许回退');
+  });
+});
+
+describe('handleSessionRoutes —— 失败说明的语言', () => {
+  test('中文逐字不变，英文按当前语言', async () => {
+    const { deps } = makeDeps();
+    const long = JSON.stringify({ sessionId: 'x'.repeat(129) });
+    assert.equal(asJson(await call(deps, 'POST', '{}')).obj.message, 'sessionId 必填');
+    assert.equal(asJson(await call(deps, 'POST', long)).obj.message, 'sessionId 超过 128 字符');
+    setPetLang('en');
+    try {
+      assert.equal(asJson(await call(deps, 'POST', '{}')).obj.message, 'sessionId is required');
+      assert.equal(asJson(await call(deps, 'POST', long)).obj.message, 'sessionId is longer than 128 characters');
+    } finally {
+      resetPetLang();
+    }
   });
 });

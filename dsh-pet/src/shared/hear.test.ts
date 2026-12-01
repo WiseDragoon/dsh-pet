@@ -11,6 +11,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { HEAR_SAMPLE_RATE, encodeWave, floatToPcm16, hearAudio, peakOf, toBase64 } from './hear.ts';
+import { resetPetLang, setPetLang } from './lang.ts';
 
 /** 从字节里取一段 ASCII 标记，按 WAV 头的 4 字节块比对。 */
 function tag(bytes: Uint8Array, offset: number): string {
@@ -194,3 +195,18 @@ describe('hearAudio', () => {
 // startRecording / canRecord 不在这里测：它们只做 getUserMedia + AudioContext 的接线，
 // 在 Node 里没有对应实现，mock 出来也只是在测 mock。真实链路由桌面端的一次性探针跑
 // （加载 shared-core.js → 按住 → 录 → 打到宿主 /voice/hear），见提交说明。
+
+describe('hearAudio —— 本端说明按当前语言', () => {
+  test('响应不是 JSON：英文界面给英文说明', async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => new Response('<html>502</html>', { status: 502 })) as typeof fetch;
+    setPetLang('en');
+    try {
+      const outcome = await hearAudio('http://x/voice/hear', 'AAAA');
+      assert.deepEqual(outcome, { ok: false, reason: 'network', message: 'The recognition response is not JSON' });
+    } finally {
+      globalThis.fetch = original;
+      resetPetLang();
+    }
+  });
+});

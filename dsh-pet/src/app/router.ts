@@ -23,7 +23,15 @@ import {
 import { sendIcon } from '../standalone/server/respond.ts';
 import { readChatPanelScript } from '../standalone/chat-panel-asset.ts';
 import { readSettingsIcon } from '../standalone/icon.ts';
-import { settingsPage, settingsScript, settingsStyle } from '../standalone/settings-page.ts';
+import { t } from '../standalone/locales/index.ts';
+import { renderSettingsPage, renderSettingsScript, settingsStyle } from '../standalone/settings-page.ts';
+
+/** 设置页的三份文本资源：页面与脚本按请求时的宠物语言现渲染，样式不含文案。 */
+const SETTINGS_ASSETS: Readonly<Record<string, readonly [() => string, string]>> = {
+  '/standalone-ai/': [renderSettingsPage, 'text/html'],
+  '/standalone-ai/settings.js': [renderSettingsScript, 'text/javascript'],
+  '/standalone-ai/settings.css': [() => settingsStyle, 'text/css'],
+};
 
 /** 路由依赖：安全校验、AI 处理器与两个页面的数据源，全部注入以脱离 Electron 测试。 */
 interface RouterDeps {
@@ -64,7 +72,7 @@ export function startRouter(
     try {
       url = new URL(req.url ?? '/', 'http://127.0.0.1');
     } catch {
-      rejectRequest(res, 400, '请求地址无效');
+      rejectRequest(res, 400, t('http.badUrl'));
       return;
     }
     const route = routes.find((candidate) =>
@@ -82,19 +90,14 @@ export function startRouter(
     }
 
     const dispatch = async (request: IncomingMessage): Promise<void> => {
-      const assets: Record<string, readonly [string, string]> = {
-        '/standalone-ai/': [settingsPage, 'text/html'],
-        '/standalone-ai/settings.js': [settingsScript, 'text/javascript'],
-        '/standalone-ai/settings.css': [settingsStyle, 'text/css'],
-      };
       if (url.pathname === '/standalone-ai/icon.png') {
         if (method !== 'GET' && method !== 'HEAD') {
-          rejectRequest(res, 405, '仅支持 GET');
+          rejectRequest(res, 405, t('http.getOnly'));
           return;
         }
         const icon = readSettingsIcon();
         if (!icon) {
-          rejectRequest(res, 404, '图标缺失');
+          rejectRequest(res, 404, t('http.iconMissing'));
           return;
         }
         sendIcon(res, icon);
@@ -102,25 +105,25 @@ export function startRouter(
       }
       if (url.pathname === '/standalone-ai/chat-panel.js') {
         if (method !== 'GET' && method !== 'HEAD') {
-          rejectRequest(res, 405, '仅支持 GET');
+          rejectRequest(res, 405, t('http.getOnly'));
           return;
         }
         // 与 CLI 侧共用同一份产物：设置页固定引用它，打包应用里缺这条路由会让对话区空白。
         const chatPanel = chatPanelScript();
         if (chatPanel === undefined) {
-          rejectRequest(res, 404, '对话面板脚本缺失，请重新构建（npm run bundle）');
+          rejectRequest(res, 404, t('http.chatPanelMissing'));
           return;
         }
         sendText(res, 200, 'text/javascript', chatPanel);
         return;
       }
-      const asset = assets[url.pathname];
+      const asset = SETTINGS_ASSETS[url.pathname];
       if (asset || url.pathname === '/health' || url.pathname === '/') {
         if (method !== 'GET' && method !== 'HEAD') {
-          rejectRequest(res, 405, '仅支持 GET');
+          rejectRequest(res, 405, t('http.getOnly'));
           return;
         }
-        if (asset) sendText(res, 200, asset[1], asset[0]);
+        if (asset) sendText(res, 200, asset[1], asset[0]());
         else if (url.pathname === '/health')
           sendText(res, 200, 'application/json', JSON.stringify(deps.status(boundPort)));
         else sendText(res, 200, 'text/html', deps.landingPage(boundPort));
@@ -152,7 +155,7 @@ export function startRouter(
     })().catch(() => {
       // 请求体、地址与抛出的值都可能带凭证：日志保持笼统。
       deps.log('本机接口处理失败');
-      if (!res.headersSent) rejectRequest(res, 500, '接口暂时无法处理请求');
+      if (!res.headersSent) rejectRequest(res, 500, t('http.appError'));
       else res.end();
     });
   });

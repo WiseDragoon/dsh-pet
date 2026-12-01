@@ -7,14 +7,14 @@
  * 不校验配置形状（归 ../../config）；依赖由 PetRouteDeps 显式传入，模块内不读全局、不建状态。
  * @module dsh-pet/src/host/routes/config/index
  */
-import { readAllConfig } from '../../config.ts';
+import { defaultFileOf, readAllConfig } from '../../config.ts';
 import { type RouteResult } from '../../http.ts';
-import { join } from 'node:path';
 import { PACKAGE_ROOT } from '../../paths.ts';
 import { profileNameFrom, storageEntries } from '../../storage-paths.ts';
 import { electronLandingDir } from '../../helper-process.ts';
 import { TODO_FILE_NAME } from '../../todo/store.ts';
 import { homedir } from 'node:os';
+import { join } from 'node:path';
 import type { PetRouteDeps, RouteInput } from '../types.ts';
 import { failResult, okResult } from '../result.ts';
 import { saveConfigRoute } from './save.ts';
@@ -39,6 +39,9 @@ export async function handleConfigRoutes(deps: PetRouteDeps, input: RouteInput):
 /** 合并成品：唯一配置入口，浏览器 / 桌面 / 设置页直接消费，无需任何校验或兜底。 */
 function getConfig(deps: PetRouteDeps): RouteResult {
   try {
+    // 读配置前先重新解析语言：内置默认按语言取，而用户可能手改了 language 或 DSH 设置服务刚就绪；
+    // 各端启动时都会拉一次配置，这里就是最自然的补解析时机。
+    deps.lang.refresh();
     // 动态配置必须杀缓存（与 /state 同口径）：消费端会「发现配置版本变化 → 重拉 /config」，
     // 这一次 GET 若命中缓存就会拿回旧配置，那套机制直接失效。
     return okResult(readAllConfig(deps.configPaths), { 'cache-control': 'no-cache, no-store' });
@@ -49,10 +52,11 @@ function getConfig(deps: PetRouteDeps): RouteResult {
 
 /** 路径与存储清单：只读环境与路径，不做业务判断，因此没有失败实体。 */
 function getMeta(deps: PetRouteDeps): RouteResult {
-  const { log, memesUserRoot, thumbUserRoot, userConfigPath, userRoot } = deps;
+  const { configPaths, lang, log, memesUserRoot, thumbUserRoot, userConfigPath, userRoot } = deps;
   return okResult({
     user: userConfigPath,
-    default: join(PACKAGE_ROOT, 'assets', 'config.jsonc'),
+    // 内置默认随语言：英文时是并排的 config.en.jsonc，设置页「完整参考」据此打开同语言的那份
+    default: defaultFileOf(configPaths, lang.current().lang),
     animations: thumbUserRoot,
     memes: memesUserRoot,
     // 待办数据文件：一份用户级数据（不分宠物），路径与宿主建库时用的是同一个文件名常量。

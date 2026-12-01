@@ -4,12 +4,14 @@
  * 为什么单测这个：拼装以前内联在 host/index.ts 的 petSystemPrompt 里（需要起宿主才能跑），
  * 于是「实例级人设回落」「名字永远追加」「时间每次现算」这三条只能靠人工试。抽成纯函数后
  * 在 node:test 里直接钉死；以后改拼装（比如再加一段）也会在这里先红。
+ * 英文（setPetLang('en')）：名字声明、时间背景与历史说明换成英文，名字声明另要求用英文回答。
  *
  * 跑法：node --experimental-strip-types --test src/host/persona.test.ts
  */
-import { test, describe } from 'node:test';
+import { afterEach, test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import { composeSystemPrompt, petPersona } from './persona.ts';
 
 /** 固定时刻：2026-10-21（星期三）14:15，无节日窗口——时间行稳定可断言 */
@@ -149,5 +151,41 @@ describe('composeSystemPrompt —— 环境段（城市与天气）', () => {
     const out = composeSystemPrompt({ prompt: '', name: '蓝毛', id: 'main', now: NOW });
     assert.ok(!out.includes('你在'));
     assert.ok(!out.includes('外面'));
+  });
+});
+
+describe('composeSystemPrompt —— 英文', () => {
+  afterEach(() => resetPetLang());
+
+  test('名字声明换成英文并要求用英文回答；时间背景也是英文', () => {
+    setPetLang('en');
+    const lines = composeSystemPrompt({
+      prompt: 'You are a maid.',
+      name: 'Little Blue Maid',
+      id: 'main',
+      now: NOW,
+    }).split('\n');
+    assert.equal(lines[0], 'You are a maid.');
+    assert.equal(lines[1], 'Your name is "Little Blue Maid". Always reply in English.');
+    assert.ok(
+      lines[2]?.startsWith('Right now: it is Wednesday, October 21, 2026, 14:15 (afternoon, weekday)'),
+      lines[2],
+    );
+    assert.equal(lines.length, 3);
+  });
+
+  test('historyTimes → 英文历史说明，说明前缀格式并禁止在回复里写时间', () => {
+    setPetLang('en');
+    const out = composeSystemPrompt({ prompt: '', name: 'Maid', id: 'main', now: NOW, historyTimes: true });
+    const history = out.split('\n')[2] ?? '';
+    assert.ok(history.startsWith('About the chat history:'), history);
+    assert.ok(history.includes('[Mon D HH:MM]'));
+    assert.ok(history.includes('never write a time'));
+  });
+
+  test('name 与 id 都空：英文下同样整段省略名字声明', () => {
+    setPetLang('en');
+    const out = composeSystemPrompt({ prompt: 'Persona', name: '', id: '', now: new Date('nope') });
+    assert.equal(out, 'Persona');
   });
 });

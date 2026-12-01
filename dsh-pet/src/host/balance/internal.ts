@@ -8,6 +8,8 @@
  * @module dsh-pet/src/host/balance/internal
  */
 
+import { providerText } from '../locales/index.ts';
+
 /** 单次抓取超时（ms）。 */
 const FETCH_TIMEOUT_MS = 20_000;
 /** 单次抓取失败后的重试次数（间隔 0.8s）。 */
@@ -38,13 +40,15 @@ export async function fetchWithRetry(url: string, key: string): Promise<Response
 /** 必填数值：无法数值化或非有限数时抛错，不静默当 0。 */
 export function num(value: unknown, what: string): number {
   const n = Number(value);
-  if (!Number.isFinite(n)) throw new Error('dsh-pet: 余额数据非法字段 ' + what);
+  if (!Number.isFinite(n)) throw new Error(providerText('balance.fieldInvalid', { field: what }));
   return n;
 }
 
 /** 必填字符串：非空才通过，否则抛错。 */
 export function str(value: unknown, what: string): string {
-  if (typeof value !== 'string' || value.length === 0) throw new Error('dsh-pet: 余额数据非法字段 ' + what);
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new Error(providerText('balance.fieldInvalid', { field: what }));
+  }
   return value;
 }
 
@@ -99,7 +103,7 @@ export function queryString(params: Record<string, string | undefined>): string 
 export function money(value: unknown, what: string): string {
   const raw = str(value, what);
   const n = Number(raw);
-  if (!Number.isFinite(n)) throw new Error('dsh-pet: 账号余额金额非法 ' + what);
+  if (!Number.isFinite(n)) throw new Error(providerText('balance.amountInvalid', { field: what }));
   return n.toFixed(2);
 }
 

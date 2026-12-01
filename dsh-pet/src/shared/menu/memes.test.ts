@@ -4,9 +4,10 @@
  * 三条契约：分组只按配置算（顺序 = 书写顺序，开关关着没有对话组，上限 0 = 不限制）；
  * 描述为空的图不算可用（与宿主池判定同口径）；没有可用图时整项不出现。
  */
-import { describe, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../lang.ts';
 import { buildMemeBranch, groupMemes, memeThumbUrl } from './memes.ts';
 import type { MenuBranch, MenuLeaf } from './types.ts';
 
@@ -149,5 +150,32 @@ describe('buildMemeBranch —— 缩略图', () => {
     for (const { leaf } of leavesOf(branch)) {
       assert.equal('thumb' in leaf, false, '缺省不该占位，否则行高与对齐都会变');
     }
+  });
+});
+
+describe('buildMemeBranch —— 英文界面', () => {
+  afterEach(() => resetPetLang());
+
+  test('分支与分组名换成英文；内置图显示英文名，传给宿主的仍是图名', () => {
+    setPetLang('en');
+    const branch = buildMemeBranch(
+      { memes: { 死掉了: '翻肚皮', 我的图: '自己画的' }, chatImageEnabled: true, chatImageLimit: 1 },
+      (name) => 'u:' + name,
+    );
+    assert.ok(branch);
+    assert.equal(branch.label, 'Memes');
+    assert.deepEqual(
+      branch.children.map((group) => group.label),
+      ['Chat memes', 'Others'],
+    );
+    const leaves = leavesOf(branch).map((entry) => entry.leaf);
+    assert.deepEqual(
+      leaves.map((leaf) => [leaf.label, leaf.image, leaf.thumb]),
+      [
+        ['Dead', '死掉了', 'u:死掉了'],
+        ['我的图', '我的图', 'u:我的图'],
+      ],
+      '显示名可以变，image 与缩略图地址必须仍按图名',
+    );
   });
 });

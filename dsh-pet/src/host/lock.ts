@@ -11,6 +11,8 @@
  * @module dsh-pet/src/host/lock
  */
 
+import { apiText, type ApiKey } from './locales/index.ts';
+
 /**
  * 占用时长与上下限（毫秒）。
  *
@@ -26,13 +28,18 @@ export const LOCK_MAX_TTL_MS = 30 * 60 * 1000;
  *  `preempted` 表示被用户抢走（拖拽 / 点击 / 隐藏 / 关闭），联动必须立刻收尾，别跟用户抢。 */
 export type LockCause = 'expired' | 'released' | 'preempted' | 'unknown';
 
-/** cause → 给人看的一句话（回执里的 message；reason 才是机器读的那个）。 */
-const CAUSE_TEXT: Record<LockCause, string> = {
-  expired: '占用已过期（没有及时续期）',
-  released: '占用已被释放',
-  preempted: '占用已被用户接管（拖拽/点击/隐藏/关闭）',
-  unknown: 'lock 不是当前生效的占用编号',
+/** cause → 文案键（回执里的 message；reason 才是机器读的那个）。 */
+const CAUSE_KEY: Record<LockCause, ApiKey> = {
+  expired: 'lock.cause.expired',
+  released: 'lock.cause.released',
+  preempted: 'lock.cause.preempted',
+  unknown: 'lock.cause.unknown',
 };
+
+/** cause → 给人看的一句话；按调用时的语言现取。 */
+function causeText(cause: LockCause): string {
+  return apiText(CAUSE_KEY[cause]);
+}
 
 /** 写进 `pets.<id>.lock` 的载荷（渲染端据此冻结 / 解冻）。 */
 export type LockLeafData = { locked: true; expiresAt: number } | { locked: false };
@@ -72,8 +79,10 @@ export type LockReleaseDecision =
   | { ok: false; reason: 'bad-request'; message: string }
   | { ok: false; reason: 'lock-lost'; cause: LockCause; message: string };
 
-/** ttl 合法性说明（路由与决策层共用同一条规则，免得两处走样）。 */
-const TTL_TEXT = `ttl 必须是 ${LOCK_MIN_TTL_MS}~${LOCK_MAX_TTL_MS} 之间的有限数字（毫秒）`;
+/** ttl 合法性说明（路由与决策层共用同一条规则，免得两处走样）；按调用时的语言现取。 */
+function ttlText(): string {
+  return apiText('lock.ttlInvalid', { min: LOCK_MIN_TTL_MS, max: LOCK_MAX_TTL_MS });
+}
 
 /**
  * ttl 规范化：缺省 / null → `fallback`；合法则原样；非法返回 null。
@@ -164,14 +173,14 @@ export class LockStore {
     if (rec !== null) {
       if (provided && provided === rec.lockId) return { ok: true };
       if (!provided) {
-        return { ok: false, reason: 'lock-required', message: '这只桌宠正被占用，必须带 lock=<lockId>' };
+        return { ok: false, reason: 'lock-required', message: apiText('lock.required') };
       }
-      return { ok: false, reason: 'lock-lost', cause: 'unknown', message: CAUSE_TEXT.unknown };
+      return { ok: false, reason: 'lock-lost', cause: 'unknown', message: causeText('unknown') };
     }
     // 无锁：没带编号照旧放行；带了编号 → 明确告诉他锁已经不在了
     if (!provided) return { ok: true };
     const cause = this.causeOf(petId, provided);
-    return { ok: false, reason: 'lock-lost', cause, message: CAUSE_TEXT[cause] };
+    return { ok: false, reason: 'lock-lost', cause, message: causeText(cause) };
   }
 
   /**
@@ -183,17 +192,17 @@ export class LockStore {
   acquire(args: { petId: string; lockId?: unknown; ttl?: unknown }): LockAcquireDecision {
     const { petId } = args;
     const renewId = normalizeLockId(args.lockId);
-    if (renewId === null) return { ok: false, reason: 'bad-request', message: 'lockId 必须是字符串' };
+    if (renewId === null) return { ok: false, reason: 'bad-request', message: apiText('lock.idNotString') };
     const rec = this.current(petId);
 
     if (renewId) {
       if (rec === null || rec.lockId !== renewId) {
         // 没有锁 → 去墓碑里问「它当初是怎么没的」；有锁但不是它 → 就是认不出这个编号
         const cause: LockCause = rec === null ? this.causeOf(petId, renewId) : 'unknown';
-        return { ok: false, reason: 'lock-lost', cause, message: CAUSE_TEXT[cause] };
+        return { ok: false, reason: 'lock-lost', cause, message: causeText(cause) };
       }
       const ttl = normalizeLockTtl(args.ttl, rec.ttl);
-      if (ttl === null) return { ok: false, reason: 'bad-request', message: TTL_TEXT };
+      if (ttl === null) return { ok: false, reason: 'bad-request', message: ttlText() };
       rec.ttl = ttl;
       rec.expiresAt = this.now() + ttl;
       this.onChange(petId, { locked: true, expiresAt: rec.expiresAt });
@@ -201,10 +210,10 @@ export class LockStore {
     }
 
     if (rec !== null) {
-      return { ok: false, reason: 'locked', expiresAt: rec.expiresAt, message: '这只桌宠已被占用' };
+      return { ok: false, reason: 'locked', expiresAt: rec.expiresAt, message: apiText('lock.locked') };
     }
     const ttl = normalizeLockTtl(args.ttl, LOCK_DEFAULT_TTL_MS);
-    if (ttl === null) return { ok: false, reason: 'bad-request', message: TTL_TEXT };
+    if (ttl === null) return { ok: false, reason: 'bad-request', message: ttlText() };
     const record: LockRecord = { lockId: this.newId(), ttl, expiresAt: this.now() + ttl };
     this.locks.set(petId, record);
     this.tombstones.delete(petId); // 新锁建立 → 旧墓碑作废（旧编号此后一律 unknown）
@@ -224,17 +233,17 @@ export class LockStore {
     const { petId } = args;
     const force = args.force === true;
     const releaseId = normalizeLockId(args.lockId);
-    if (releaseId === null) return { ok: false, reason: 'bad-request', message: 'lockId 必须是字符串' };
+    if (releaseId === null) return { ok: false, reason: 'bad-request', message: apiText('lock.idNotString') };
     if (force && releaseId) {
-      return { ok: false, reason: 'bad-request', message: 'lockId 与 force 只能给一个' };
+      return { ok: false, reason: 'bad-request', message: apiText('lock.idForceBoth') };
     }
     if (!force && !releaseId) {
-      return { ok: false, reason: 'bad-request', message: 'lockId 或 force 必须给一个' };
+      return { ok: false, reason: 'bad-request', message: apiText('lock.idForceMissing') };
     }
     const rec = this.current(petId);
     if (rec === null) return { ok: true, petId, released: false }; // 幂等：没有锁可撤
     if (!force && rec.lockId !== releaseId) {
-      return { ok: false, reason: 'lock-lost', cause: 'unknown', message: CAUSE_TEXT.unknown };
+      return { ok: false, reason: 'lock-lost', cause: 'unknown', message: causeText('unknown') };
     }
     this.drop(petId, rec, force ? 'preempted' : 'released');
     return { ok: true, petId, released: true };

@@ -3,10 +3,13 @@
  *
  * 点击源是页面内 Cordis 服务 `petApi7340.menuEvents`（读即消费），不绕 HTTP 长轮询；
  * 只有菜单注册走 HTTP。DSH 重启会清空宿主那份注册表，所以 owner 不在快照里时按间隔补注册。
+ * 菜单名随宠物语言变：切语言时用新文案整体重注册，读点击时每种语言的文案都认。
  * @module dsh-pet/src/client/baifan/menu
  */
+import { onPetLangChange, PET_LANGS } from '../../shared/lang.ts';
+import { dicts, petText } from '../locales/index.ts';
 import { activityAssets } from './assets.ts';
-import { ACTIVITY, LABEL, OWNER } from './constants.ts';
+import { ACTIVITY, OWNER } from './constants.ts';
 import type { Show } from './show.ts';
 import type { Transport } from './transport.ts';
 
@@ -28,6 +31,22 @@ export interface MenuDeps {
   signal: AbortSignal;
   /** 补注册间隔（毫秒）：owner 不在快照里时按它重试。 */
   retryMs: number;
+}
+
+/**
+ * 从一拍点击里取被点的宠物 id。
+ *
+ * 宿主按文案回传点击，而文案随语言变：切语言到重注册生效之间点的那一下还挂在旧文案上，所以每种语言的都认。
+ *
+ * @param marks - 本 owner 的点击标记（文案 → 宠物 id / null）。
+ * @returns 被点的宠物 id；这一拍没有点击时为 undefined。
+ */
+function clickedPet(marks: Record<string, string | null>): string | undefined {
+  for (const lang of PET_LANGS) {
+    const pet = marks[dicts[lang]['baifan.menu']];
+    if (typeof pet === 'string') return pet;
+  }
+  return undefined;
 }
 
 /**
@@ -61,11 +80,18 @@ export function createMenu(deps: MenuDeps) {
     const r = await deps.transport.call(
       'POST',
       '/menu/item',
-      { owner: OWNER, labels: [LABEL], target: 'web' },
+      { owner: OWNER, labels: [petText('baifan.menu')], target: 'web' },
       deps.signal,
     );
     if (r.ok === true) registeredAt = performance.now();
   }
+
+  // 菜单名换了语言：立即用新文案整体覆盖注册（宿主按 owner 覆盖），不必等下一次补注册。
+  const offLang = onPetLangChange(() => {
+    if (disposed) return;
+    registeredAt = performance.now();
+    void ensureMenu().catch(() => {});
+  });
 
   /** 一拍：读点击；owner 还不在快照里就按间隔补注册。 */
   function tick(): void {
@@ -79,8 +105,8 @@ export function createMenu(deps: MenuDeps) {
       }
       return;
     }
-    const pet = marks[LABEL];
-    if (typeof pet === 'string') void launch(pet);
+    const pet = clickedPet(marks);
+    if (pet !== undefined) void launch(pet);
   }
 
   /**
@@ -119,9 +145,10 @@ export function createMenu(deps: MenuDeps) {
     tick,
     /** 首次注册菜单项；配置里没有这个玩法时什么都不做。 */
     ensureMenu,
-    /** 停掉后续拍；已发出的请求由 `signal` 收尾。 */
+    /** 停掉后续拍与语言订阅；已发出的请求由 `signal` 收尾。 */
     dispose: (): void => {
       disposed = true;
+      offLang();
     },
   };
 }

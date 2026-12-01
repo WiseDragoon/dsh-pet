@@ -3,6 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { resetPetLang, setPetLang } from '../../shared/lang.ts';
 import { DEFAULT_SPEECH_TIMEOUT_MS, SpeechUnavailableError, validateSpeechProvider } from './speech-types.ts';
 
 /** 造一个最小合法定义；只覆盖必填字段，可选字段由各用例自己加。 */
@@ -59,4 +60,21 @@ test('SpeechUnavailableError —— 有稳定 name，能被 instanceof 认出', 
 test('DEFAULT_SPEECH_TIMEOUT_MS —— 是正数，供缺省使用', () => {
   assert.equal(Number.isFinite(DEFAULT_SPEECH_TIMEOUT_MS), true);
   assert.equal(DEFAULT_SPEECH_TIMEOUT_MS > 0, true);
+});
+
+test('validateSpeechProvider —— 校验错误：中文逐字不变，英文按当前语言', () => {
+  assert.throws(() => validateSpeechProvider(minimal({ transcribe: 1 })), {
+    message: 'provider demo 的 transcribe 必须是函数',
+  });
+  setPetLang('en');
+  try {
+    assert.throws(() => validateSpeechProvider(minimal({ transcribe: 1 })), {
+      message: 'transcribe of provider demo must be a function',
+    });
+    assert.throws(() => validateSpeechProvider(minimal({ timeoutMs: -1 })), {
+      message: 'timeoutMs of provider demo must be a positive finite number, got -1',
+    });
+  } finally {
+    resetPetLang();
+  }
 });

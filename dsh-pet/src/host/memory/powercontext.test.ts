@@ -12,6 +12,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 
+import { resetPetLang, setPetLang } from '../../shared/lang.ts';
 import type { CaptureTurn, ChatRequest, ChatTurn, RecallRequest } from '../chat-memory-provider.ts';
 import { createPowerContextMemory } from './powercontext.ts';
 
@@ -504,6 +505,65 @@ describe('PowerContext —— 存储', () => {
       await provider.capture?.(turn);
       assert.equal(stub.requests.length, 0);
     } finally {
+      await stub.close();
+    }
+  });
+});
+
+describe('PowerContext —— 写给模型与服务的文本随语言', () => {
+  test('英文：证据块表头、分层标题与主题行分隔符都是英文', async () => {
+    const stub = await startStub((req) => {
+      if (req.method === 'GET' && req.path.startsWith('/v1/scopes')) {
+        return { json: { items: [{ scope_id: 'scp_1', title: 'dsh-pet:main' }] } };
+      }
+      if (req.path === '/v1/topic-memory/search') {
+        return { json: { hits: [{ title: 'Family', summary: 'Sister sews buttons' }] } };
+      }
+      return { json: { hits: [{ memory: { kind: 'preference', text: 'No cilantro' } }] } };
+    });
+    setPetLang('en');
+    try {
+      const provider = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      const result = await provider.recall?.(recallRequest('Tell me about my family'), new AbortController().signal);
+      assert.ok(result, '有命中时应该返回请求体');
+      assert.ok(
+        result.userText.startsWith(
+          'Relevant information retrieved from long-term memory, for your reference; if it conflicts with what the user says this time, trust the user:\n[Topic memory]\n- Family: Sister sews buttons\n[Atomic memory]\n- [preference] No cilantro',
+        ),
+        result.userText,
+      );
+    } finally {
+      resetPetLang();
+      await stub.close();
+    }
+  });
+
+  test('写进服务的问答：中文逐字不变，英文换成 User / Pet；新建 scope 的摘要按当时的语言', async () => {
+    const turn: CaptureTurn = { petId: 'main', userText: 'no cilantro', replyText: 'got it', ts: 1 };
+    const stub = await startStub((req) => {
+      if (req.method === 'POST' && req.path === '/v1/scopes') return { json: { scope_id: 'scp_new' } };
+      if (req.method === 'POST') return { status: 202, json: {} };
+      return { json: { items: [] } };
+    });
+    try {
+      const zh = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      await zh.capture?.(turn);
+      setPetLang('en');
+      const en = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      await en.capture?.(turn);
+      const contents = stub.requests
+        .filter((req) => req.path === '/v1/sources/content')
+        .map((req) => (req.body as { content: string }).content);
+      assert.deepEqual(contents, ['用户：no cilantro\n宠物：got it', 'User: no cilantro\nPet: got it']);
+      const summaries = stub.requests
+        .filter((req) => req.method === 'POST' && req.path === '/v1/scopes')
+        .map((req) => (req.body as { summary: string }).summary);
+      assert.deepEqual(summaries, [
+        '桌面宠物 main 的对话记忆，由插件自动创建。',
+        'Chat memory of desktop pet main, created automatically by the plugin.',
+      ]);
+    } finally {
+      resetPetLang();
       await stub.close();
     }
   });

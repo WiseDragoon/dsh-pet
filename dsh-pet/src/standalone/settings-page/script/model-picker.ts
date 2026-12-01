@@ -4,6 +4,7 @@
  * 拉到的列表只留在内存，地址或协议一改就作废，避免拿 A 家的模型去配 B 家。
  * @module dsh-pet/src/standalone/settings-page/script/model-picker
  */
+import { jsText } from '../translate.ts';
 
 /** 生成模型选择片段。 */
 export function modelPickerScript(): string {
@@ -14,7 +15,7 @@ const AI_MODELS_URL = '/standalone-ai/models';
 let modelOptions = null;
 
 function modelLabel(model) {
-  return model.name && model.name !== model.id ? model.name + '（' + model.id + '）' : model.id;
+  return model.name && model.name !== model.id ? fmt(${jsText('common.nameWithId')}, { name: model.name, id: model.id }) : model.id;
 }
 
 function openModelMenu(trigger) {
@@ -26,11 +27,11 @@ function openModelMenu(trigger) {
     (picked) => {
       byId('model').value = picked;
       markDirty(true);
-      setStatus(byId('model-result'), '已填入模型名称，记得保存。', 'ok');
+      setStatus(byId('model-result'), ${jsText('model.picked')}, 'ok');
     },
     byId('model-combo'),
     // 上百个模型时手翻不现实：顶部给一个过滤框，输入即筛。
-    '搜索模型 ID 或名称',
+    ${jsText('model.search')},
   );
 }
 
@@ -42,7 +43,7 @@ function forgetModelOptions() {
 async function fetchModelOptions(trigger) {
   const result = byId('model-result');
   trigger.disabled = true;
-  setStatus(result, '正在向端点请求模型列表…');
+  setStatus(result, ${jsText('model.loading')});
   try {
     const response = await fetch(AI_MODELS_URL, {
       method: 'POST',
@@ -55,17 +56,17 @@ async function fetchModelOptions(trigger) {
         apiKey: byId('apiKey').value,
       }),
     });
-    if (response.status === 403) throw new Error('打开凭据已失效。请从桌宠菜单重新打开设置。');
+    if (response.status === 403) throw new Error(${jsText('request.tokenExpired')});
     const data = await response.json().catch(() => null);
-    if (!data) throw new Error('本机接口没有返回结果，请重试。');
-    if (!data.ok) throw new Error(data.message || '拉取失败');
+    if (!data) throw new Error(${jsText('request.noResult')});
+    if (!data.ok) throw new Error(data.message || ${jsText('model.fetchFailed')});
     const models = data.models || [];
     if (!models.length) {
-      setStatus(result, '端点没有返回任何模型，请手动填写。', 'error');
+      setStatus(result, ${jsText('model.empty')}, 'error');
       return;
     }
     modelOptions = models.map((model) => ({ value: model.id, label: modelLabel(model) }));
-    setStatus(result, '已拉取 ' + models.length + ' 个模型，选中即可填入。', 'ok');
+    setStatus(result, fmt(${jsText('model.fetched')}, { n: models.length }), 'ok');
     openModelMenu(trigger);
   } catch (error) {
     setStatus(result, error && error.message ? error.message : String(error), 'error');

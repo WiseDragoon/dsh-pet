@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import { FetchJsonError, fetchJson } from './fetch-json.ts';
 
 /** 造一个按调用次序回应的 fetch 替身；步数用尽后一直复用最后一步。 */
@@ -193,6 +194,44 @@ describe('fetchJson —— 正文读取与重试边界', () => {
       assert.equal(calls, 2);
     } finally {
       clearInterval(keepAlive);
+    }
+  });
+});
+
+describe('fetchJson —— 错误文案的语言', () => {
+  const run = (step: () => Response | Promise<Response>) =>
+    fetchJson('https://example.test/a', { label: 'ip-api', fetchImpl: fakeFetch([step]).impl, sleep: NO_SLEEP });
+
+  test('中文逐字不变：只带端点名与状态码', async () => {
+    await assert.rejects(() => run(() => new Response('', { status: 503 })), { message: 'ip-api 返回 HTTP 503' });
+    await assert.rejects(() => run(() => new Response('not json', { status: 200 })), {
+      message: 'ip-api 返回的不是 JSON',
+    });
+  });
+
+  test('英文：同样只带端点名与状态码', async () => {
+    setPetLang('en');
+    try {
+      await assert.rejects(() => run(() => new Response('', { status: 503 })), { message: 'ip-api returned HTTP 503' });
+      await assert.rejects(() => run(() => new Response('not json', { status: 200 })), {
+        message: 'ip-api did not return JSON',
+      });
+      await assert.rejects(
+        () =>
+          run(() => {
+            throw timeoutError();
+          }),
+        { message: 'ip-api request timed out' },
+      );
+      await assert.rejects(
+        () =>
+          run(() => {
+            throw new TypeError('fetch failed');
+          }),
+        { message: 'ip-api request failed' },
+      );
+    } finally {
+      resetPetLang();
     }
   });
 });

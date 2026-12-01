@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
 import { test } from 'node:test';
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import type { RegisteredRoute } from '../standalone/context.ts';
 import { createRequestSecurity } from '../standalone/request-security.ts';
 import { MAX_REQUEST_BYTES, MAX_SETTINGS_BYTES } from '../standalone/request-body.ts';
@@ -197,5 +198,31 @@ test('设置页对话面板脚本：产物缺失时 → 404 并提示重新构�
     assert.match(await response.text(), /重新构建/);
   } finally {
     await server.close();
+  }
+});
+
+test('英文：错误正文与设置页外壳随宠物语言', async () => {
+  setPetLang('en');
+  const server = await start(
+    [],
+    () => {},
+    () => undefined,
+  );
+  try {
+    const missing = await fetch(server.base + '/standalone-ai/chat-panel.js');
+    assert.equal(missing.status, 404);
+    assert.deepEqual(await missing.json(), { error: 'Chat panel script missing; rebuild it (npm run bundle)' });
+    const oversized = await fetch(server.base + '/standalone-ai/settings', {
+      method: 'POST',
+      headers: { 'X-DSH-Pet-Token': server.security.token },
+      body: 'x'.repeat(MAX_SETTINGS_BYTES + 1),
+    });
+    assert.equal(oversized.status, 413);
+    assert.deepEqual(await oversized.json(), { error: 'Request body too large' });
+    const shell = await (await fetch(server.base + '/standalone-ai/')).text();
+    assert.match(shell, /<html lang="en-US">/);
+  } finally {
+    await server.close();
+    resetPetLang();
   }
 });

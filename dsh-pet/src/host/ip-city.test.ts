@@ -1,11 +1,13 @@
 /**
  * 出口 IP → 城市的契约测试：首选 ip-api、失败回落 ipwho.is、两家都没给城市就返回 null；
  * 缓存 6 小时内不重复打端点，并发调用共享同一次请求。
+ * 语言：ip-api 按宠物语言要中文或英文地名，缓存不跨语言复用。
  *
  * fetch 用手写替身，不联网；时钟由 now 注入，缓存判定可精确控制。
  */
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import { locateCity, resetCityCache } from './ip-city.ts';
 
 /** 造一个按调用次序回应的 fetch 替身；步数用尽后一直复用最后一步。 */
@@ -113,5 +115,38 @@ describe('locateCity —— 缓存与并发', () => {
     assert.equal(first?.city, '南昌市');
     assert.equal(second?.city, '南昌市');
     assert.equal(fake.calls.length, 1, '并发调用应共享进行中的请求');
+  });
+});
+
+describe('locateCity —— 语言', () => {
+  afterEach(() => resetPetLang());
+
+  test('中文：ip-api 请求带 lang=zh-CN', async () => {
+    resetCityCache();
+    const fake = fakeFetch([() => json({ status: 'success', city: '南昌市', regionName: '江西省', country: '中国' })]);
+
+    await locateCity({ fetchImpl: fake.impl, sleep: NO_SLEEP });
+
+    assert.ok(fake.calls[0].includes('lang=zh-CN'), fake.calls[0]);
+  });
+
+  test('英文：请求带 lang=en，且不复用中文那次的缓存', async () => {
+    resetCityCache();
+    const fake = fakeFetch([
+      () => json({ status: 'success', city: '南昌市', regionName: '江西省', country: '中国' }),
+      () => json({ status: 'success', city: 'Nanchang', regionName: 'Jiangxi', country: 'China' }),
+    ]);
+    const now = () => 1_700_000_000_000;
+
+    const zhLocation = await locateCity({ fetchImpl: fake.impl, sleep: NO_SLEEP, now });
+    setPetLang('en');
+    const enLocation = await locateCity({ fetchImpl: fake.impl, sleep: NO_SLEEP, now });
+    const cached = await locateCity({ fetchImpl: fake.impl, sleep: NO_SLEEP, now });
+
+    assert.equal(zhLocation?.city, '南昌市');
+    assert.deepEqual(enLocation, { city: 'Nanchang', region: 'Jiangxi', country: 'China' });
+    assert.equal(cached?.city, 'Nanchang', '同语言的第二次调用应命中缓存');
+    assert.equal(fake.calls.length, 2, '切语言重查一次，之后命中缓存');
+    assert.ok(fake.calls[1].includes('lang=en'), fake.calls[1]);
   });
 });

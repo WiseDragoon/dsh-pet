@@ -6,6 +6,7 @@
  * @module dsh-pet/src/host/config/validate
  */
 import { FONT_SIZE_MAX, FONT_SIZE_MIN } from '../../shared/fonts.ts';
+import { isLanguageSetting } from '../../shared/lang.ts';
 import { VOICE_ID_PATTERN } from '../voice/types.ts';
 import { FONT_FAMILY_SET } from './constants.ts';
 
@@ -245,6 +246,9 @@ export function topFieldValid(key: string, value: unknown): boolean {
       // 天气城市覆盖：空串合法（= 跟随 IP 自动定位），所以不判非空；
       // 只限长度——再长不可能是个地名，而地名能不能查到是上游的事，不该在这里预判
       return typeof value === 'string' && value.trim().length <= ENVIRONMENT_CITY_MAX_LENGTH;
+    case 'language':
+      // 宠物语言（全局，只读 main 条目）：auto 跟随 DSH，zh / en 强制；取值域与设置页下拉框同一份
+      return isLanguageSetting(value);
     case 'chatImageEnabled':
       return typeof value === 'boolean';
     case 'chatAnimationEnabled':

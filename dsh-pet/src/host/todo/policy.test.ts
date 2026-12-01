@@ -9,6 +9,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../../shared/lang.ts';
 import {
   nextReminderAt,
   pickReminder,
@@ -185,5 +186,48 @@ describe('spanText / truncateTodoText / reminderText', () => {
     const said = reminderText(todo({ text, dueAt }), dueAt - HOUR);
     assert.ok(!said.includes(text), '提醒不应带出完整正文');
     assert.ok(said.includes('…'));
+  });
+});
+
+describe('spanText / reminderText —— 英文', () => {
+  test('时长按数量取单复数', () => {
+    setPetLang('en');
+    try {
+      assert.equal(spanText(0), '1 minute');
+      assert.equal(spanText(25 * MINUTE), '25 minutes');
+      assert.equal(spanText(HOUR), '1 hour');
+      assert.equal(spanText(2 * HOUR), '2 hours');
+      assert.equal(spanText(DAY), '1 day');
+      assert.equal(spanText(3 * DAY), '3 days');
+    } finally {
+      resetPetLang();
+    }
+  });
+
+  test('三种说法按英文，正文原样引用', () => {
+    setPetLang('en');
+    try {
+      const dueAt = 10 * HOUR;
+      const report = todo({ text: 'Weekly report', dueAt });
+      assert.equal(reminderText(report, dueAt - 2 * HOUR), 'Master, "Weekly report" is due in 2 hours!');
+      assert.equal(
+        reminderText(report, dueAt + 2 * HOUR),
+        'Master, "Weekly report" is 2 hours overdue — don’t forget!',
+      );
+      assert.equal(reminderText(report, dueAt + 10 * 1000), 'Master, "Weekly report" is due now — don’t forget!');
+    } finally {
+      resetPetLang();
+    }
+  });
+
+  test('英文正文的截断上限比中文宽：32 个码点', () => {
+    setPetLang('en');
+    try {
+      const text = 'Prepare the quarterly planning slides for Monday';
+      const said = reminderText(todo({ text, dueAt: 10 * HOUR }), 9 * HOUR);
+      assert.ok(said.includes('"' + text.slice(0, 32) + '…"'), said);
+    } finally {
+      resetPetLang();
+    }
   });
 });

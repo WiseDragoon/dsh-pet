@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
+import { resetPetLang, setPetLang } from '../../shared/lang.ts';
 import { handleAvatarRoutes } from './avatar.ts';
 import { petAvatarFile } from '../pet-avatar.ts';
 import type { RouteResult } from '../http.ts';
@@ -125,5 +126,31 @@ describe('handleAvatarRoutes —— 内容校验与落盘', () => {
     assert.equal(status, 200);
     assert.deepEqual(obj, { ok: true });
     assert.equal(petAvatarFile(dir, 'cat')?.contentType, 'image/png');
+  });
+});
+
+describe('handleAvatarRoutes —— 失败说明的语言', () => {
+  test('中文：缺 root 与内置条目的说明逐字不变', async () => {
+    assert.equal(asJson(await upload('', 'POST', '{}')).obj.message, '缺少 root 参数（素材根）');
+    assert.equal(
+      asJson(await upload('?root=main', 'POST', '{}')).obj.message,
+      '内置条目不能换头像：main 不写入 pet/ 目录',
+    );
+  });
+
+  test('英文：设置页拿到的说明按当前语言', async () => {
+    setPetLang('en');
+    try {
+      assert.equal(asJson(await upload('', 'POST', '{}')).obj.message, 'Missing the root parameter (asset root)');
+      const notImage = Buffer.from('definitely not an image', 'utf8').toString('base64');
+      const { obj } = asJson(await upload('?root=cat', 'POST', JSON.stringify({ base64: notImage })));
+      assert.equal(obj.message, 'Only PNG / JPEG / WebP / GIF are supported');
+      const big = Buffer.concat([PNG, Buffer.alloc(768 * 1024)]).toString('base64');
+      const tooLarge = asJson(await upload('?root=cat', 'POST', JSON.stringify({ base64: big })));
+      assert.equal(tooLarge.status, 413);
+      assert.equal(tooLarge.obj.message, 'The avatar is larger than 768 KiB');
+    } finally {
+      resetPetLang();
+    }
   });
 });

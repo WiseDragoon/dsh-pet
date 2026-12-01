@@ -8,11 +8,11 @@
  */
 'use strict';
 
-// 配置（大声报错；失败 5s 重试）
-function showError(message) {
-  console.error('[dsh-pet] ' + message);
+// 配置（大声报错；失败 5s 重试）。日志留中文原文便于排障，红条按当前语言出字。
+function showError(logText, message) {
+  console.error('[dsh-pet] ' + logText);
   window.__dshPetDebug.configOk = false;
-  errorEl.textContent = 'dsh-pet 配置错误：' + message;
+  errorEl.textContent = S.desktopText('error.config', { message });
   errorEl.classList.add('visible');
 }
 function hideError() {
@@ -87,7 +87,10 @@ async function boot() {
     // 本窗口只承载一只宠物：petIndex 由主进程按 DSH_PET_PETS 顺序注入
     const pet = pets[CONFIG.petIndex];
     if (!pet) {
-      showError('petIndex=' + CONFIG.petIndex + ' 超出桌面宠物列表（共 ' + pets.length + ' 只），本窗口不创建宠物');
+      showError(
+        'petIndex=' + CONFIG.petIndex + ' 超出桌面宠物列表（共 ' + pets.length + ' 只），本窗口不创建宠物',
+        S.desktopText('error.petIndex', { index: CONFIG.petIndex, count: pets.length }),
+      );
       scheduleReboot();
       return;
     }
@@ -98,10 +101,11 @@ async function boot() {
     for (const s of sprites) s.playIdle();
     startLoops();
   } catch (e) {
-    const msg = '配置加载失败：' + (e && e.message ? String(e.message) : String(e));
+    const detail = e && e.message ? String(e.message) : String(e);
+    const msg = '配置加载失败：' + detail;
     // 首次失败先静默（多半是启动竞态，见 bootFailures 的说明），下一次 5s 重试仍失败才报。
     bootFailures += 1;
-    if (bootFailures > 1) showError(msg);
+    if (bootFailures > 1) showError(msg, S.desktopText('error.load', { message: detail }));
     else console.error('[dsh-pet] ' + msg + ' (first boot, retrying)');
     scheduleReboot();
   }
@@ -161,5 +165,7 @@ window.addEventListener('resize', () => {
 // 1/255 alpha 修正滤镜：开关是共享常量 PET_ALPHA_FIX_ENABLED，静态样式表读不到它，
 // 所以在这里把开关落成 class（样式在 index.html 的 html.pet-alpha-fix）。
 if (S.PET_ALPHA_FIX_ENABLED) document.documentElement.classList.add('pet-alpha-fix');
+// 窗口标题按启动语言写一次；运行期语言再变时由 startLoops 挂的语言订阅改写。
+document.title = S.desktopText('window.title');
 injectAssets();
 void boot();

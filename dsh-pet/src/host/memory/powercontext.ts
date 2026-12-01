@@ -17,13 +17,14 @@ import {
   type ChatTurn,
   type RecallRequest,
 } from '../chat-memory-provider.ts';
+import { promptText, providerText } from '../locales/index.ts';
 import { defaultLog } from '../log-file.ts';
 import { POWERCONTEXT_MEMORY_ID } from '../../shared/memory.ts';
 
 /** scope 标题：一只宠物实例一个 scope，记忆不跨宠物串。 */
 const scopeTitleOf = (petId: string): string => 'dsh-pet:' + petId;
-/** scope 摘要：服务端建 scope 时必填（1–2000 字）。 */
-const scopeSummaryOf = (petId: string): string => '桌面宠物 ' + petId + ' 的对话记忆，由插件自动创建。';
+/** scope 摘要：服务端建 scope 时必填（1–2000 字）；按建 scope 那一刻的语言写，之后不再改。 */
+const scopeSummaryOf = (petId: string): string => providerText('memory.powercontext.scopeSummary', { petId });
 /** scope 的幂等键：一只宠物一份，重复创建只会得到同一个；换掉它会多出一个删不掉的 scope。 */
 const scopeKeyOf = (petId: string): string => 'dsh-pet:' + petId + ':v1';
 
@@ -45,11 +46,8 @@ const TOPIC_RECALL_LIMIT = 2;
 const QUERY_BYTES = 4_096;
 /** 证据块的总字节上限：超了从尾部丢句子，越靠后的命中分越低。 */
 const EVIDENCE_BYTES = 3_072;
-/** 证据块的表头：明确告诉模型这是检索到的旧信息，冲突时以用户当次输入为准。 */
-const EVIDENCE_HEADER = '以下是从长期记忆里检索到的相关信息，供你参考；与用户这次说的话冲突时，以用户为准：';
-/** 证据块的分层标题：先给概括再给细节，模型更容易把原子条目挂到对的关系上。 */
-const TOPIC_SECTION = '[主题记忆]';
-const ATOM_SECTION = '[原子记忆]';
+// 证据块的表头与分层标题按召回那一刻的语言现取（见 prompt 字典）：表头明确告诉模型这是检索到的
+// 旧信息、冲突时以用户当次输入为准；分层先给概括再给细节，模型更容易把原子条目挂到对的关系上。
 
 /** 一次改写的输入。 */
 export interface RewriteInput {
@@ -176,7 +174,7 @@ export function createPowerContextMemory(deps: PowerContextDeps): ChatMemoryProv
       body: {
         scope_id: scopeId,
         source_id: 'dsh-pet:' + turn.ts,
-        content: '用户：' + turn.userText + '\n宠物：' + turn.replyText,
+        content: promptText('memory.turn', { user: turn.userText, reply: turn.replyText }),
       },
       timeoutMs: CRUD_TIMEOUT_MS,
     });
@@ -310,7 +308,7 @@ function textField(value: unknown): string {
 
 /** 一条主题命中的展示行：`- 标题：摘要`；标题为空时只给摘要。 */
 function topicLine(hit: TopicHit): string {
-  return '- ' + (hit.title === '' ? '' : hit.title + '：') + hit.summary;
+  return '- ' + (hit.title === '' ? '' : hit.title + promptText('memory.titleSeparator')) + hit.summary;
 }
 
 /** 证据块的一段：段标题与已按分数降序排好的行。 */
@@ -325,11 +323,12 @@ type EvidenceSection = readonly [title: string, lines: readonly string[]];
  * @returns 以表头开头的证据块；空串表示没有任何可用命中。
  */
 function formatEvidence(layers: RecallLayers): string {
-  const lines = fitSections([
-    [TOPIC_SECTION, (layers.topics ?? []).map(topicLine)],
-    [ATOM_SECTION, (layers.atoms ?? []).map((hit) => evidenceLine(hit.kind, hit.text))],
+  const header = promptText('memory.evidenceHeader');
+  const lines = fitSections(header, [
+    [promptText('memory.topicSection'), (layers.topics ?? []).map(topicLine)],
+    [promptText('memory.atomSection'), (layers.atoms ?? []).map((hit) => evidenceLine(hit.kind, hit.text))],
   ]);
-  return lines.length === 0 ? '' : EVIDENCE_HEADER + '\n' + lines.join('\n');
+  return lines.length === 0 ? '' : header + '\n' + lines.join('\n');
 }
 
 /**
@@ -338,12 +337,13 @@ function formatEvidence(layers: RecallLayers): string {
  * 超长从尾部丢整条：越靠后的命中分越低，先丢它们的损失最小。
  * 首条就放不下时截断塞进去——单条啰嗦记忆不该让整轮召回作废。
  *
+ * @param header - 证据块表头；它的字节先计入预算。
  * @param sections - 按展示顺序排列的段。
  * @returns 放得下的行；空数组表示连第一个段标题都放不下。
  */
-function fitSections(sections: readonly EvidenceSection[]): string[] {
+function fitSections(header: string, sections: readonly EvidenceSection[]): string[] {
   const out: string[] = [];
-  let used = Buffer.byteLength(EVIDENCE_HEADER, 'utf8');
+  let used = Buffer.byteLength(header, 'utf8');
   let hasContent = false;
   for (const [title, lines] of sections) {
     if (lines.length === 0) continue;

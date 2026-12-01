@@ -5,8 +5,11 @@
  * 令牌只放内存并随请求头送出，地址栏里的那一份读完即清；刷新后内存里没有令牌时，
  * 由首次访问换来的 HttpOnly cookie 继续认证，所以请求一律按同源凭据发出。
  * 片段里不许出现第二份枚举清单，取值一律由调用方注入。
+ * 文案在生成时按当前语言定型成字面量；带运行时参数的文案在页面里经 fmt 替换占位符。
  * @module dsh-pet/src/standalone/settings-page/script/core
  */
+import { formatText } from '../../../shared/lang.ts';
+import { jsText } from '../translate.ts';
 
 /** 脚本片段需要的枚举与默认值，全部由装配入口从源码常量注入。 */
 export interface ScriptConsts {
@@ -58,6 +61,9 @@ const FALLBACK_WEIGHTS = ${JSON.stringify(consts.weights)};
 const POWERCONTEXT_ID = ${JSON.stringify(consts.powerContextProviderId)};
 const FALLBACK_INTERVAL_SEC = 300;
 const state = { config: null, meta: null, globals: null, pets: {}, prompts: {}, entry: 'main', petIndex: 0, dirty: false, voiceOptions: null, speechProviders: null, memoryProviders: null };
+
+// 页面脚本 import 不到模块：直接注入共享实现的源码，{name} 占位符的规则全仓只有 shared/lang 一份。
+const fmt = ${formatText.toString()};
 
 function byId(id) {
   return document.getElementById(id);
@@ -111,9 +117,9 @@ async function callApi(method, path, body) {
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    if (response.status === 403) throw new Error('打开凭据已失效，请从桌宠菜单重新打开设置。');
-    if (response.status === 429) throw new Error('保存过于频繁，请稍等一分钟再试。');
-    throw new Error((data && (data.message || data.error)) || '本机接口暂时无法处理请求');
+    if (response.status === 403) throw new Error(${jsText('request.tokenExpiredApi')});
+    if (response.status === 429) throw new Error(${jsText('request.tooFrequent')});
+    throw new Error((data && (data.message || data.error)) || ${jsText('request.unavailable')});
   }
   return data;
 }

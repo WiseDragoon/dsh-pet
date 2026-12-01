@@ -5,7 +5,7 @@
  * @module dsh-pet/src/client/pet/card/entry
  */
 import {
-  CHAT_HOTKEY_HINT,
+  chatHotkeyHint,
   createHearHold,
   isCaptureHotkey,
   mountChatDialog,
@@ -14,8 +14,8 @@ import {
 } from '../../../shared/chat/index.ts';
 import { captureDisplayFrame } from '../../../shared/chat/capture.ts';
 import { displayOfHotkey } from '../../../shared/display-hotkey.ts';
-import { SLEEP_HOTKEY_HINT, isSleepHotkey } from '../../../shared/sleep-hotkey.ts';
-import { TODO_HOTKEY_HINT, isTodoHotkey } from '../../../shared/todo/hotkey.ts';
+import { isSleepHotkey } from '../../../shared/sleep-hotkey.ts';
+import { isTodoHotkey, todoHotkeyHint } from '../../../shared/todo/hotkey.ts';
 import type { PetDisplay } from '../../../shared/types.ts';
 import { bindOpenChat } from './open-chat.ts';
 import { registerPetChatHandle } from './registry.ts';
@@ -25,14 +25,16 @@ import {
   buildMenuTree,
   buildMoreBranch,
   displayMenuBranch,
-  MENU_LABELS,
+  menuLabel,
   memeThumbUrl,
   mountContextMenu,
+  sleepMenuLeaf,
   type MenuNode,
 } from '../../../shared/menu.ts';
 import { ROUTE_PATH } from '../../../shared/constants.ts';
 import { TOOLTIP_GAP_RATIO, tooltipPlacement } from '../../../shared/tooltip.ts';
 import type { MenuMoreItem } from '../../../shared/menu.ts';
+import { petText } from '../../locales/index.ts';
 import type { CardLive } from './live.ts';
 import type { CardMotion } from './motion.ts';
 import type { CardStateApi } from './state.ts';
@@ -204,7 +206,9 @@ export function createCardEntry(rt: CardEntryRuntime) {
       try {
         encoded = await captureDisplayFrame();
       } catch (error) {
-        const reason = '截屏失败：' + (error instanceof Error ? error.message : String(error));
+        const reason = petText('chat.captureFailed', {
+          reason: error instanceof Error ? error.message : String(error),
+        });
         const opened = chatRef.current;
         if (opened !== null) {
           opened.flash(reason);
@@ -242,12 +246,12 @@ export function createCardEntry(rt: CardEntryRuntime) {
     const toggleSleepRef = useRef<() => void>(() => {});
     toggleSleepRef.current = () => {
       const asleep = live.current.flow?.sleeping() ?? false;
-      runMenuAction(asleep ? { label: '起来', action: 'wake' } : { label: '睡觉', action: 'sleep' });
+      runMenuAction(sleepMenuLeaf(asleep));
     };
     // 数字键切显示位置：与右键「显示位置」子菜单同一条动作派发（写 display 配置，宿主重启生效）。
     const switchDisplayRef = useRef<(display: PetDisplay) => void>(() => {});
     switchDisplayRef.current = (display) => {
-      runMenuAction({ label: '显示位置', action: 'set-display', display });
+      runMenuAction({ label: menuLabel('display'), action: 'set-display', display });
     };
     // 按住说话的按下/松开同样每次渲染都新建闭包；状态机只建一次，只能经 ref 取最新的那两个。
     const startChatHearRef = useRef<() => void>(startChatHear);
@@ -338,6 +342,7 @@ export function createCardEntry(rt: CardEntryRuntime) {
 
     /** 打开右键菜单。 */
     const handleContextMenu = (e: ReactNS.MouseEvent<HTMLDivElement>): void => {
+      // 文案与键帽都在这一刻按当前宠物语言现取：菜单每次右键现建，切语言后下一次右键就是新语言。
       // 工具项与动作树；「查看余额」无条件显示，手动请求不受开关限制。
       // 第三方菜单项统一收在「更多」下：label 唯一的平铺，重名的按 owner 分子菜单（见 buildMoreBranch）。
       const more = buildMoreBranch(menuItemsRef.current);
@@ -350,24 +355,22 @@ export function createCardEntry(rt: CardEntryRuntime) {
       // 该条目没配 animations.sleep 就整项不出现——与配置注释「不写 = 没有睡觉功能」一致。
       const asleep = live.current.flow?.sleeping() ?? false;
       const canSleep = (cfgRef.current.animations.sleep ?? []).length > 0;
-      const sleepItem: MenuNode = asleep
-        ? { label: '起来', action: 'wake', hint: SLEEP_HOTKEY_HINT }
-        : { label: '睡觉', action: 'sleep', hint: SLEEP_HOTKEY_HINT };
+      const sleepItem: MenuNode = sleepMenuLeaf(asleep);
       // 顺序与桌面端同一排法：余额 / 待办 / 碎碎念 / 对话 / 配图 / 睡觉 → 动作树 → 显示位置 / 回到初始位置。
       // 桌面专属的两项（打开软件、重载配置）在网页端没有对应动作，不出现。
       const tools: MenuNode[] = [
-        { label: MENU_LABELS['show-balance'], action: 'show-balance' },
-        { label: MENU_LABELS['show-environment'], action: 'show-environment' },
-        { label: MENU_LABELS.todo, action: 'todo', hint: TODO_HOTKEY_HINT },
-        { label: MENU_LABELS.whisper, action: 'whisper' },
-        { label: MENU_LABELS.chat, action: 'chat', hint: CHAT_HOTKEY_HINT },
+        { label: menuLabel('show-balance'), action: 'show-balance' },
+        { label: menuLabel('show-environment'), action: 'show-environment' },
+        { label: menuLabel('todo'), action: 'todo', hint: todoHotkeyHint() },
+        { label: menuLabel('whisper'), action: 'whisper' },
+        { label: menuLabel('chat'), action: 'chat', hint: chatHotkeyHint() },
         ...(memes ? [memes] : []),
         ...(canSleep ? [sleepItem] : []),
       ];
       const tail: MenuNode[] = [
         // 显示位置子菜单与桌面端同一份；改成不含 web 的值后本宠物会从页面消失。
         displayMenuBranch(),
-        { label: MENU_LABELS.home, action: 'home' },
+        { label: menuLabel('home'), action: 'home' },
       ];
       // 条目级 menu 决定一级显示哪些项、什么顺序；没配（或空数组）时原样返回，默认菜单不变。
       const tree = applyMenuConfig(

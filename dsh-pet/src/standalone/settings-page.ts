@@ -4,12 +4,13 @@
  * 只在本机回环上由 ./server 提供；不包含构建步骤，也不依赖外部 CDN。
  * 必须始终成立：脚本从地址片段读一次令牌后立刻清掉片段；页面不内联脚本与样式，
  * 以便 CSP 保持 default-src 'none'。
+ * HTML 与脚本带文案，按请求时的宠物语言现渲染（见 ./settings-page/translate）；样式不含文案，是常量。
  * @module dsh-pet/src/standalone/settings-page
  */
 import { CORNER_SET } from '../host/config/constants.ts';
 import { EDGE_PROVIDER, EDGE_PROVIDER_ID } from '../host/voice/builtin-edge.ts';
 import { limitedVoiceId } from '../host/voice/types.ts';
-import { VOICES, DEFAULT_VOICE } from '../host/voice/voices.ts';
+import { VOICES, defaultVoice } from '../host/voice/voices.ts';
 import { LOGO_URL } from '../shared/avatar.ts';
 import { PET_DISPLAYS } from '../shared/config.ts';
 import { ROUTE_SEGMENT } from '../shared/constants.ts';
@@ -27,42 +28,44 @@ import { overlayScript } from './settings-page/script/overlay.ts';
 import { petCardScript } from './settings-page/script/pet-card.ts';
 import { petsScript } from './settings-page/script/pets.ts';
 import { widgetsScript } from './settings-page/script/widgets.ts';
-import { settingsPage } from './settings-page/chrome.ts';
+import { renderSettingsPage } from './settings-page/chrome.ts';
 import { settingsStyle } from './settings-page/style.ts';
 
-export { settingsPage, settingsStyle };
+export { renderSettingsPage, settingsStyle };
 
 /** 头像长边上限：与 client/settings/avatar-upload.ts 的 AVATAR_MAX_SIDE 对齐；页面脚本 import 不到，由测试钉住。 */
 export const AVATAR_MAX_SIDE_PX = 512;
 
-/** 整页脚本：公共层 + 控件 + 头像 + 宠物/全局/AI 三个面板 + 模型选择 + 启动。 */
-export const settingsScript = [
-  '(function () {',
-  coreScript(ROUTE_SEGMENT, {
-    voices: VOICES.map((voice) => ({
-      id: limitedVoiceId(EDGE_PROVIDER_ID, voice.id),
-      name: voice.name,
-      tag: voice.tag,
-      provider: EDGE_PROVIDER.name,
-    })),
-    defaultVoice: limitedVoiceId(EDGE_PROVIDER_ID, DEFAULT_VOICE),
-    fonts: FONT_PRESETS.map((preset) => preset.id),
-    displays: PET_DISPLAYS,
-    corners: [...CORNER_SET],
-    physics: DEFAULT_PHYSICS,
-    font: DEFAULT_FONT,
-    weights: DEFAULT_WEIGHTS,
-    powerContextProviderId: POWERCONTEXT_MEMORY_ID,
-  }),
-  widgetsScript(),
-  overlayScript(),
-  avatarScript({ logoUrl: LOGO_URL, maxSide: AVATAR_MAX_SIDE_PX }),
-  petCardScript(),
-  petsScript(),
-  globalsScript(),
-  modelPickerScript(),
-  aiScript(),
-  bootScript(),
-  'boot();',
-  '})();',
-].join('\n');
+/** 按当前宠物语言渲染整页脚本：公共层 + 控件 + 头像 + 宠物/全局/AI 三个面板 + 模型选择 + 启动。 */
+export function renderSettingsScript(): string {
+  return [
+    '(function () {',
+    coreScript(ROUTE_SEGMENT, {
+      voices: VOICES.map((voice) => ({
+        id: limitedVoiceId(EDGE_PROVIDER_ID, voice.id),
+        name: voice.name,
+        tag: voice.tag,
+        provider: EDGE_PROVIDER.name,
+      })),
+      defaultVoice: limitedVoiceId(EDGE_PROVIDER_ID, defaultVoice()),
+      fonts: FONT_PRESETS.map((preset) => preset.id),
+      displays: PET_DISPLAYS,
+      corners: [...CORNER_SET],
+      physics: DEFAULT_PHYSICS,
+      font: DEFAULT_FONT,
+      weights: DEFAULT_WEIGHTS,
+      powerContextProviderId: POWERCONTEXT_MEMORY_ID,
+    }),
+    widgetsScript(),
+    overlayScript(),
+    avatarScript({ logoUrl: LOGO_URL, maxSide: AVATAR_MAX_SIDE_PX }),
+    petCardScript(),
+    petsScript(),
+    globalsScript(),
+    modelPickerScript(),
+    aiScript(),
+    bootScript(),
+    'boot();',
+    '})();',
+  ].join('\n');
+}

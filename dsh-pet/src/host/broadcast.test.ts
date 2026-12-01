@@ -14,6 +14,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import {
   decideBroadcast,
   decideBubbleClear,
@@ -362,5 +363,32 @@ describe('decideBroadcast —— 配图的 url 形态（第三方自带素材，
     assert.equal(decide({ text: '', url: URL_OK }).ok, false);
     const d = decide({ url: URL_OK, requested: 'ghost' });
     assert.equal(d.ok === false && d.reason, 'unknown-pet');
+  });
+});
+
+describe('decideBroadcast / decideBubbleClear —— 失败说明的语言', () => {
+  test('中文：空文本、未知宠物与不在池内的配图逐字不变', () => {
+    const empty = decide({ text: '  ' });
+    assert.equal(empty.ok === false && empty.message, 'text 为空');
+    const pet = decideBubbleClear({ cfg, requested: 'ghost' });
+    assert.equal(pet.ok === false && pet.message, '没有这只桌宠：ghost');
+    const image = decide({ image: NO_FILE });
+    assert.equal(image.ok === false && image.message, '配图不在表情包池内：' + NO_FILE);
+  });
+
+  test('英文：同一批失败按英文说明，配图名原样带出', () => {
+    setPetLang('en');
+    try {
+      const empty = decide({ text: '' });
+      assert.equal(empty.ok === false && empty.message, 'text is empty');
+      const required = decideBubbleClear({ cfg, requested: '' });
+      assert.equal(required.ok === false && required.message, 'pet is required: specify which pet to act on');
+      const image = decide({ image: NO_FILE });
+      assert.equal(image.ok === false && image.message, 'Image is not in the meme pool: ' + NO_FILE);
+      const both = decide({ image: IN_POOL, url: 'https://cdn.example.com/a.png' });
+      assert.equal(both.ok === false && both.message, 'Give only one of image and url');
+    } finally {
+      resetPetLang();
+    }
   });
 });

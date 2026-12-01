@@ -1,5 +1,7 @@
 # dsh-cordis-probe
 
+**中文** | [English](README.en.md)
+
 仓库级测试插件：模拟第三方消费者，把 `petApi7340` 宿侧四个分组的 mock 实现全部装上。
 
 | 半侧 | 职责 |

@@ -4,11 +4,14 @@
  * 首选 UAPI（一次请求同时给城市与天气）；它不可用时回落到自建链路（IP 定位 + Open-Meteo）。
  * 只负责“能拿到什么就给什么”，从不抛错——两条链路都失败就返回空对象，对话不能因为查天气挂掉。
  * force 时跳过缓存的读取强制重查，成功后照常覆盖缓存。
+ * 地名与天气短语按宠物语言取（各链路自己带语言参数）；英文下 UAPI 若仍回中文短语，换成天气码的英文说法。
  * @module dsh-pet/src/host/environment
  */
+import { getPetLang } from '../shared/lang.ts';
 import { locateCity } from './ip-city.ts';
 import { fetchUapiWeather } from './uapi.ts';
 import { queryWeather, type WeatherSnapshot } from './weather.ts';
+import { wmoText } from './wmo-code.ts';
 
 /** 可注入的依赖（测试用）。 */
 export interface EnvironmentDeps {
@@ -50,6 +53,15 @@ export interface EnvironmentFacts {
 }
 
 /**
+ * 英文下兜住没翻译的天气短语：UAPI 的 `weather` 是上游自由文本，没按英文回（仍含汉字）时
+ * 换成天气码的英文说法；中文下与已是英文的短语原样返回。
+ */
+function localizedWeather(weather: WeatherSnapshot): WeatherSnapshot {
+  if (getPetLang() !== 'en' || !/\p{Script=Han}/u.test(weather.summary)) return weather;
+  return { ...weather, summary: wmoText(weather.code) };
+}
+
+/**
  * 查一次此刻的环境。
  *
  * @param deps - 注入的 fetch、等待、时钟与 force。
@@ -66,7 +78,7 @@ export async function currentEnvironment(deps: EnvironmentDeps = {}): Promise<En
       return {
         ...(uapi.region === '' ? {} : { region: uapi.region }),
         city: uapi.city,
-        weather: uapi.weather,
+        weather: localizedWeather(uapi.weather),
       };
     }
     // 配了城市：UAPI 不可用就直接按城市名查，跳过 IP 定位——用户已经说了在哪，

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import { validateSettings, publicSettings } from './settings.ts';
-import { settingsPage, settingsScript, settingsStyle } from './settings-page.ts';
+import { renderSettingsPage, renderSettingsScript, settingsStyle } from './settings-page.ts';
 
 /** 记录到的一条请求。 */
 type RecordedRequest = {
@@ -148,7 +149,7 @@ async function setupPage(): Promise<Page> {
   const body = node();
   const requests: RecordedRequest[] = [];
   let stripped = '';
-  runInNewContext(settingsScript, {
+  runInNewContext(renderSettingsScript(), {
     URLSearchParams,
     setTimeout,
     clearTimeout,
@@ -320,6 +321,8 @@ test('public settings are an allowlist even if backend accidentally includes cre
 });
 
 test('settings shell is accessible, self contained, and never saves browser secrets', () => {
+  const settingsPage = renderSettingsPage();
+  const settingsScript = renderSettingsScript();
   assert.match(settingsPage, /lang="zh-CN"/);
   assert.match(settingsPage, /type="password"/);
   assert.match(settingsPage, /aria-live="polite"/);
@@ -449,4 +452,49 @@ test('模型搜索：输入即过滤，大小写无关，清空恢复全部', as
   search.listeners.input();
   assert.equal(first.hidden, false);
   assert.equal(second.hidden, false);
+});
+
+test('英文：外壳带 en-US 与英文文案，整页不残留中文', () => {
+  setPetLang('en');
+  try {
+    const page = renderSettingsPage();
+    assert.match(page, /<html lang="en-US">/);
+    assert.match(page, /<title>Desktop pet settings<\/title>/);
+    assert.match(page, />Test connection</);
+    assert.match(page, /data-title="Chat"/);
+    assert.doesNotMatch(page, /[\u3400-\u9fff]/, '英文页面不该残留中文');
+  } finally {
+    resetPetLang();
+  }
+});
+
+test('英文：脚本按英文渲染，状态、密钥与拉取结果都是英文', async () => {
+  setPetLang('en');
+  try {
+    const page = await setupPage();
+    await settle();
+    assert.equal(page.element('key-state').textContent, 'Saved · hidden');
+    // 服务商显示名来自后端目录（这里的替身给的是中文名），模板本身按页面语言
+    assert.equal(page.element('key-label').textContent, 'DeepSeek 官方 API key');
+    assert.equal(page.element('status').textContent, 'Settings are saved on this machine only.');
+    assert.equal(
+      page.element('pet-status').textContent,
+      'Failed to read the config: the host returned no usable config.',
+    );
+    page.element('model-toggle').listeners.click();
+    await settle();
+    assert.equal(page.element('model-result').textContent, 'Fetched 2 models — pick one to fill it in.');
+  } finally {
+    resetPetLang();
+  }
+});
+
+test('缺省音色随页面语言：中文页晓伊，英文页 Ana', () => {
+  assert.match(renderSettingsScript(), /const DEFAULT_VOICE_ID = "edge\/zh-CN-XiaoyiNeural";/);
+  setPetLang('en');
+  try {
+    assert.match(renderSettingsScript(), /const DEFAULT_VOICE_ID = "edge\/en-US-AnaNeural";/);
+  } finally {
+    resetPetLang();
+  }
 });

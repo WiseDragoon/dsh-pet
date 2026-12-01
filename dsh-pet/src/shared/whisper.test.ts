@@ -6,7 +6,7 @@
  *
  * 跑法：node --experimental-strip-types --test src/shared/whisper.test.ts
  */
-import { test, describe } from 'node:test';
+import { afterEach, test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
@@ -16,7 +16,9 @@ import {
   createMemeImage,
   createMemeImageFromUrl,
   memeImageUrl,
+  whisperBubbleView,
 } from './whisper.ts';
+import { resetPetLang, setPetLang } from './lang.ts';
 
 describe('memeImageUrl —— 表情包图片地址', () => {
   test('中文名被 URL 编码（路由段只认编码后的形态）', () => {
@@ -208,5 +210,72 @@ describe('createMemeImage —— 两端共用的配图节点', () => {
     // 尺寸同时兼容两端变量名：浏览器 --dsh-pet-size、桌面 --pet-size
     assert.ok(MEME_BUBBLE_CSS.includes('--dsh-pet-size'));
     assert.ok(MEME_BUBBLE_CSS.includes('--pet-size'));
+  });
+});
+
+describe('whisperBubbleView —— 失败说明按当前语言', () => {
+  afterEach(() => resetPetLang());
+
+  test('中文：没配模型 / 生成失败（带原因与不带原因）', () => {
+    assert.deepEqual(whisperBubbleView({ ok: false, reason: 'provider-missing' }), [
+      { role: 'label', text: '当前对话未配置模型，碎碎念不可用' },
+    ]);
+    assert.equal(
+      whisperBubbleView({ ok: false, reason: 'generate-error', message: '超时' })[0]?.text,
+      '碎碎念生成失败：超时',
+    );
+    assert.equal(whisperBubbleView({ ok: false, reason: 'generate-error' })[0]?.text, '碎碎念生成失败');
+  });
+
+  test('英文：说明换成英文，宿主给的原因原样附上；成功的句子不翻', () => {
+    setPetLang('en');
+    assert.equal(
+      whisperBubbleView({ ok: false, reason: 'provider-missing' })[0]?.text,
+      'No model is set for this conversation, so Whisper is unavailable',
+    );
+    assert.equal(
+      whisperBubbleView({ ok: false, reason: 'generate-error', message: 'timeout' })[0]?.text,
+      "Couldn't come up with a whisper: timeout",
+    );
+    assert.equal(whisperBubbleView({ ok: true, text: '主人好～', ts: 1 })[0]?.text, '主人好～');
+  });
+});
+
+describe('createMemeImage —— 替代文本按当前语言', () => {
+  afterEach(() => resetPetLang());
+
+  test('英文：内置表情包的 alt 是英文名，图片地址仍按图名', () => {
+    setPetLang('en');
+    const created: Array<Record<string, string>> = [];
+    const g = globalThis as { document?: unknown };
+    const prev = g.document;
+    g.document = {
+      createElement: () => {
+        const props: Record<string, string> = {};
+        created.push(props);
+        return {
+          dataset: {},
+          set className(v: string) {
+            props.className = v;
+          },
+          set src(v: string) {
+            props.src = v;
+          },
+          set alt(v: string) {
+            props.alt = v;
+          },
+        };
+      },
+      querySelector: () => null,
+      head: { appendChild: () => {} },
+    };
+    try {
+      createMemeImage('死掉了');
+      const img = created.find((props) => props.className === MEME_IMG_CLASS);
+      assert.equal(img?.alt, 'Dead');
+      assert.equal(img?.src, memeImageUrl('死掉了'));
+    } finally {
+      g.document = prev;
+    }
   });
 });

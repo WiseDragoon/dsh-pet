@@ -7,6 +7,7 @@
  *
  * @module dsh-pet/src/host/balance/providers/opencode-go
  */
+import { providerText } from '../../locales/index.ts';
 import { fetchWithRetry, num, str } from '../internal.ts';
 import type { BalanceProvider } from '../types.ts';
 
@@ -29,12 +30,12 @@ export const opencodeGo: BalanceProvider = {
     if (!res.ok) throw new Error('opencode usage HTTP ' + res.status);
     const body: unknown = await res.json();
     const usage = (body as { usage?: unknown })?.usage;
-    if (!usage || typeof usage !== 'object') throw new Error('dsh-pet: opencode usage 响应缺少 usage');
+    if (!usage || typeof usage !== 'object') throw new Error(providerText('balance.opencode.noUsage'));
     const u = usage as Record<string, { percent?: unknown; resetsAt?: unknown }>;
     const rolling = u.rolling,
       weekly = u.weekly,
       monthly = u.monthly;
-    if (!rolling || !weekly || !monthly) throw new Error('dsh-pet: opencode usage 响应缺少窗口');
+    if (!rolling || !weekly || !monthly) throw new Error(providerText('balance.opencode.noWindows'));
     return {
       ok: true,
       provider,

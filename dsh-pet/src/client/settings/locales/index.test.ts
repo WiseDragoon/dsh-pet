@@ -19,6 +19,9 @@ const cjk = /[\u4e00-\u9fff]/;
 /** 允许出现汉字的语言：中文，以及日语。 */
 const HAN_LANGUAGES = new Set(['zh', 'ja']);
 
+/** 语言自称：语言下拉里「中文」在任何界面语言下都写成中文本身——看不懂当前界面的人也要认得出回去的路。 */
+const ENDONYM_KEYS = new Set(['language.zh']);
+
 /** 语言 id 与它的字典；`Record<Key, string>` 已由类型保证，这里再按同一形状遍历。 */
 const pairs = Object.entries(dicts) as Array<[string, Record<keyof typeof zh, string>]>;
 
@@ -46,7 +49,7 @@ describe('设置页字典', () => {
     for (const [language, dict] of pairs) {
       for (const [key, value] of Object.entries(dict)) {
         assert.ok(value.trim().length > 0, `${language}.${key} 是空白`);
-        if (HAN_LANGUAGES.has(language)) continue;
+        if (HAN_LANGUAGES.has(language) || ENDONYM_KEYS.has(key)) continue;
         assert.ok(!cjk.test(value), `${language}.${key} 里还有中文没翻：${value}`);
       }
     }

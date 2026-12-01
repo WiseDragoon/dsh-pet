@@ -1,10 +1,12 @@
 /**
  * 环境事实的契约测试：UAPI 优先、失败回落自建链路，任何一步失败都只少一段，绝不让对话失败。
+ * 英文下 UAPI 若仍回中文天气短语，换成天气码的英文说法。
  *
  * fetch 用手写替身，不联网；三条链路的缓存都是模块级的，每个用例先清。
  */
 import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import { currentEnvironment, setCityProvider } from './environment.ts';
 import { resetCityCache } from './ip-city.ts';
 import { resetUapiCache } from './uapi.ts';
@@ -229,5 +231,46 @@ describe('currentEnvironment —— 配置的天气城市', () => {
 
     assert.equal(facts.city, '九江市');
     assert.ok(decodeURIComponent(fake.calls[0] ?? '').includes('city=九江'));
+  });
+});
+
+describe('currentEnvironment —— 英文', () => {
+  afterEach(() => resetPetLang());
+
+  test('UAPI 仍回中文天气短语：换成天气码的英文说法（小雨 → 图标 305 → Light rain）', async () => {
+    resetAll();
+    setPetLang('en');
+    const fake = fakeFetch([() => json(UAPI_OK)]);
+
+    const facts = await currentEnvironment({ fetchImpl: fake.impl, sleep: NO_SLEEP });
+
+    assert.equal(facts.weather?.summary, 'Light rain');
+    assert.equal(facts.weather?.temperatureC, 17, '只换短语，数值原样');
+  });
+
+  test('UAPI 已回英文短语：原样保留', async () => {
+    resetAll();
+    setPetLang('en');
+    const fake = fakeFetch([() => json({ ...UAPI_OK, city: 'Nanchang', province: 'Jiangxi', weather: 'Light Rain' })]);
+
+    const facts = await currentEnvironment({ fetchImpl: fake.impl, sleep: NO_SLEEP });
+
+    assert.equal(facts.weather?.summary, 'Light Rain');
+    assert.equal(facts.city, 'Nanchang');
+  });
+
+  test('回落链路：天气短语来自英文码表', async () => {
+    resetAll();
+    setPetLang('en');
+    const fake = fakeFetch([
+      UAPI_DOWN,
+      () => json({ status: 'success', city: 'Nanchang', regionName: 'Jiangxi', country: 'China' }),
+      () => json({ results: [{ name: 'Nanchang', latitude: 28.6828, longitude: 115.8581 }] }),
+      () => json(CURRENT_OK),
+    ]);
+
+    const facts = await currentEnvironment({ fetchImpl: fake.impl, sleep: NO_SLEEP });
+
+    assert.deepEqual([facts.region, facts.city, facts.weather?.summary], ['Jiangxi', 'Nanchang', 'Overcast']);
   });
 });

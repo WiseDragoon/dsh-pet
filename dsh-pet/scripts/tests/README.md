@@ -1,5 +1,7 @@
 # 脚本测试
 
+**中文** | [English](README.en.md)
+
 `scripts/tests/` 下分两类，跑法不同：
 
 | 类型                  | 文件                                                                                         | 跑法                   |

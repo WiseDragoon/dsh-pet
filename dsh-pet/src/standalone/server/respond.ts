@@ -7,6 +7,7 @@
  */
 import { type RegisteredRoute, type StandaloneLogger } from '../context.ts';
 import { type ServerResponse } from 'node:http';
+import { t } from '../locales/index.ts';
 
 /** 前缀路由匹配：exact 只比全等，prefix 允许后接子路径。 */
 export function matches(route: RegisteredRoute, pathname: string): boolean {
@@ -58,5 +59,5 @@ export function fail(res: ServerResponse, _error: unknown, logger: StandaloneLog
   // 绝不回显或记录服务商错误：其中可能有 API 密钥或带凭据的地址。
   logger.error('独立模式路由处理失败（详细内容已省略以保护凭据）');
   if (res.headersSent) res.destroy();
-  else sendJson(res, 500, { error: '本机服务暂时无法处理请求' });
+  else sendJson(res, 500, { error: t('http.serverError') });
 }

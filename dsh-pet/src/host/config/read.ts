@@ -7,10 +7,45 @@
  */
 import { existsSync, readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
+import { getPetLang, isLanguageSetting, type LanguageSetting, type PetLang } from '../../shared/lang.ts';
 import { warnOnce } from './constants.ts';
 import type { ConfigPaths } from './constants.ts';
 import { effectiveUserFile, readJsonc } from './jsonc.ts';
-import { mergeEntry, packBase } from './merge.ts';
+import { localeTwinOf, mergeEntry, packBase, type LocaleTwin } from './merge.ts';
+
+/**
+ * 某种语言的内置默认配置文件。
+ *
+ * 两份内置默认并排放：`config.jsonc`（中文）与同目录的 `config.en.jsonc`（英文孪生）。
+ * @param paths - 配置路径集；defaultFile 是中文那份。
+ * @param lang - 目标语言。
+ * @returns en 时取孪生文件，孪生不存在（如测试夹具）则回落中文那份。
+ */
+export function defaultFileOf(paths: ConfigPaths, lang: PetLang): string {
+  if (lang === 'zh') return paths.defaultFile;
+  const twin = paths.defaultFile.replace(/\.jsonc$/, '.en.jsonc');
+  return twin !== paths.defaultFile && existsSync(twin) ? twin : paths.defaultFile;
+}
+
+/**
+ * 配置字段 `language` 的当前值：只看用户主配置——它是全局开关，种类文件与内置默认都不参与。
+ * 不经 readAllConfig：成品配置本身按语言选默认文件，经它读语言会自我依赖。
+ * @returns 没写、文件缺失或值非法时为 auto（非法值的告警由 readAllConfig 的合并负责）。
+ */
+export function readLanguageSetting(paths: ConfigPaths): LanguageSetting {
+  const userFile = effectiveUserFile(paths);
+  const own = userFile ? readJsonc(userFile)?.language : undefined;
+  return isLanguageSetting(own) ? own : 'auto';
+}
+
+/** 另一种语言的内置默认（孪生比对表）；不存在或与当前是同一个文件时为 undefined。 */
+function readLocaleTwin(paths: ConfigPaths, lang: PetLang, base: Record<string, unknown>): LocaleTwin | undefined {
+  const currentFile = defaultFileOf(paths, lang);
+  const otherFile = defaultFileOf(paths, lang === 'zh' ? 'en' : 'zh');
+  if (otherFile === currentFile) return undefined;
+  const other = readJsonc(otherFile);
+  return other ? localeTwinOf(base, other) : undefined;
+}
 
 /**
  * 老用户一次性迁移：main-config.json → main-config.jsonc（重命名，内容一字不动）。
@@ -68,10 +103,14 @@ export function readPetConfigEntry(
 /**
  * 唯一读取函数：内置默认 + 用户主配置 + 文件宠物逐字段合并后的成品聚合。
  * 每个条目都是原文件结构且字段已填满，消费端直接读；每次调用重新读文件，改配置即刻生效。
+ * 内置默认按进程内当前语言取（{@link defaultFileOf}），随语言变化的字段走孪生规则（./merge）。
  */
 export function readAllConfig(paths: ConfigPaths): Record<string, Record<string, unknown>> {
-  const base = readJsonc(paths.defaultFile);
-  if (!base) throw new Error('dsh-pet: 内置默认配置缺失或解析失败（安装损坏）：' + paths.defaultFile);
+  const lang = getPetLang();
+  const baseFile = defaultFileOf(paths, lang);
+  const base = readJsonc(baseFile);
+  if (!base) throw new Error('dsh-pet: 内置默认配置缺失或解析失败（安装损坏）：' + baseFile);
+  const twin = readLocaleTwin(paths, lang, base);
   const basePets = Array.isArray(base.pets) ? (base.pets as Record<string, unknown>[]) : [];
   const seenIds = new Set<string>();
   const out: Record<string, Record<string, unknown>> = {};
@@ -82,18 +121,18 @@ export function readAllConfig(paths: ConfigPaths): Record<string, Record<string,
   if (userFile && !mainOverlay) {
     warnOnce('file:' + userFile, '用户主配置解析失败，已按无用户配置处理：' + userFile);
   }
-  out.main = mergeEntry(base, mainOverlay, 'main-config.jsonc', basePets, seenIds);
+  out.main = mergeEntry(base, mainOverlay, 'main-config.jsonc', basePets, seenIds, twin);
 
   // 文件宠物条目：pet/<名>-config.json，一个文件一个条目（key = 文件名前缀 = 素材根）。
   // 基座 = 内置默认，但白名单字段（用户级成本/偏好/环境）取用户层——「全局默认 + 种类可覆盖」。
-  const filePetBase = packBase(base, mainOverlay);
+  const filePetBase = packBase(base, mainOverlay, twin);
   for (const file of scanPetFiles(paths.petDir)) {
     const parsed = readJsonc(file.path);
     if (!parsed) {
       warnOnce('file:' + file.path, '文件宠物配置解析失败，已跳过：' + file.path);
       continue;
     }
-    out[file.prefix] = mergeEntry(filePetBase, parsed, file.prefix + '-config.json', basePets, seenIds);
+    out[file.prefix] = mergeEntry(filePetBase, parsed, file.prefix + '-config.json', basePets, seenIds, twin);
   }
   return out;
 }

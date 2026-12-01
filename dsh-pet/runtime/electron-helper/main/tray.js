@@ -3,11 +3,21 @@
  * 系统托盘：桌面模式的显示开关、「开机自启」与「退出」入口。
  *
  * 托盘是桌面模式唯一不进浏览器的入口——某只宠物改成 web/none 后窗口与右键菜单一起消失，
- * 只有托盘还能把它切回来。菜单是静态的：切换 display 后宿主会重启本进程，新进程按新配置重建。
+ * 只有托盘还能把它切回来。菜单是静态的：切换 display 后宿主会重启本进程，新进程按新配置重建；
+ * 界面语言变了则由装配根调 refresh 按新语言重建（宠物名是用户数据，不翻译）。
  * @module dsh-pet/runtime/electron-helper/main/tray
  */
 
 const path = require('node:path');
+
+/**
+ * 托盘自己的几处文案，中英对照。
+ * 主进程加载不了 shared-core（那是渲染端的经典脚本），共享字典够不着，只好在这里留一份。
+ */
+const TRAY_TEXT = {
+  zh: { autostart: '开机自启', quit: '退出', tooltip: 'dsh-pet 桌面宠物' },
+  en: { autostart: 'Launch at login', quit: 'Quit', tooltip: 'dsh-pet desktop pet' },
+};
 
 /**
  * 造托盘能力。
@@ -23,6 +33,7 @@ const path = require('node:path');
  * @param deps.petRoute - 宠物路由前缀。
  * @param deps.platform - 托盘平台差异（tray-platform.js 的判定结果）。
  * @param deps.helperDir - runtime/electron-helper 的绝对目录（图标在包的 assets/ 下）。
+ * @param deps.lang - 可选：当前界面语言的取值函数（'zh' | 'en'），每次建菜单时现读；缺省按中文。
  */
 function createTray({
   app,
@@ -36,8 +47,12 @@ function createTray({
   petRoute,
   platform,
   helperDir,
+  lang,
 }) {
   const isDesktopDisplay = (display) => display === 'desktop' || display === 'both';
+
+  /** 当前语言的托盘文案；取值函数缺失或给出别的值时按中文（与引入多语言之前一致）。 */
+  const text = () => TRAY_TEXT[typeof lang === 'function' && lang() === 'en' ? 'en' : 'zh'];
 
   /** 翻转「桌面位」：both↔web、desktop↔none——浏览器位保持不动，因此不制造新的单向门 */
   const toggleDisplay = (display) =>
@@ -146,18 +161,19 @@ function createTray({
     };
     // 宠物勾选是「每只宠物显示在哪」，自启与退出是应用级动作：靠一条分隔线把两类分开，
     // 免得「开机自启」看起来像某只宠物的属性。
+    const labels = text();
     const appItems = [
       ...(canAutostart
         ? [
             {
-              label: '开机自启',
+              label: labels.autostart,
               type: 'checkbox',
               checked: isAutostartOn(),
               click: () => void toggleAutostart(),
             },
           ]
         : []),
-      ...(canQuit ? [{ label: '退出', click: quitApp }] : []),
+      ...(canQuit ? [{ label: labels.quit, click: quitApp }] : []),
     ];
     return Menu.buildFromTemplate([
       ...pets.map((pet) => ({
@@ -183,7 +199,7 @@ function createTray({
       const menu = await buildMenu();
       if (menu === null) return;
       tray = new Tray(trayIcon());
-      tray.setToolTip('dsh-pet 桌面宠物');
+      tray.setToolTip(text().tooltip);
       tray.setContextMenu(menu);
       // Windows 上 setContextMenu 只接管右键，左键默认什么都不做（macOS 相反：左键即弹菜单）
       if (platform.leftClickPopsMenu) tray.on('click', () => tray.popUpContextMenu());
@@ -192,12 +208,15 @@ function createTray({
     }
   }
 
-  /** 重读配置并刷新菜单勾选；没建托盘时什么都不做（应用模式重建窗口后调用）。 */
+  /** 重读配置并按当前语言刷新菜单与提示；没建托盘时什么都不做（应用模式重建窗口、语言切换后调用）。 */
   async function refreshTray() {
     if (!tray) return;
     try {
       const menu = await buildMenu();
-      if (menu !== null) tray.setContextMenu(menu);
+      // 等配置的这会儿托盘可能已被销毁（退出流程）：别往销毁的对象上写
+      if (menu === null || !tray) return;
+      tray.setContextMenu(menu);
+      tray.setToolTip(text().tooltip);
     } catch (e) {
       console.error('[dsh-pet-desktop-helper] tray refresh failed:', String(e && e.message ? e.message : e));
     }

@@ -2,8 +2,10 @@
  * 斜杠命令 /pet：按 id 或名字切换当前桌宠。
  * @module dsh-pet/src/host/plugin/command-pet
  */
+import { noticeText } from '../locales/index.ts';
 import type { BalancePoll } from './balance-poll.ts';
 import type { ChatMemory } from './chat-memory.ts';
+import { registerLocalizedCommand } from './command-lang.ts';
 import type { HostContext } from './context.ts';
 
 /** 桌宠选择命令的输入。 */
@@ -15,60 +17,65 @@ export type CommandPetInput = {
   Pick<BalancePoll, 'resolveActivePetId'> &
   Pick<ChatMemory, 'setActivePetId'>;
 
-/** 注册桌宠选择命令；返回的清理函数由 ctx.effect 收集。 */
+/** 命令回执：与 DSH 的 CommandResult 同形。 */
+type PetCommandResult = { kind: 'success' | 'error'; text: string };
+
+/**
+ * /pet 的处理器：空参数报当前桌宠，否则按 id、再按唯一名字切换；回执文案按调用时的语言取。
+ *
+ * @param deps - 宠物列表、显示名与当前桌宠的读写。
+ * @returns 接收命令原始参数、返回回执的处理器。
+ */
+export function petCommandHandler(
+  deps: Omit<CommandPetInput, 'ctx'>,
+): (invocation: { rawInput: string }) => PetCommandResult {
+  const { effectivePetList, petDisplayName, resolveActivePetId, setActivePetId } = deps;
+  return ({ rawInput }) => {
+    const arg = rawInput.trim();
+    let eff: Record<string, unknown>[];
+    try {
+      eff = effectivePetList();
+    } catch {
+      eff = [];
+    }
+    if (!arg) {
+      const cur = resolveActivePetId();
+      const found = eff.find((p) => String(p.id) === cur);
+      const name = found ? petDisplayName(found) : cur || noticeText('pet.none');
+      return { kind: 'success', text: noticeText('pet.current', { name }) };
+    }
+    const byId = eff.find((p) => String(p.id) === arg);
+    if (byId) {
+      setActivePetId(String(byId.id));
+      return { kind: 'success', text: noticeText('pet.selected', { name: petDisplayName(byId) }) };
+    }
+    const byName = eff.filter((p) => petDisplayName(p) === arg);
+    if (byName.length === 1) {
+      setActivePetId(String(byName[0].id));
+      return { kind: 'success', text: noticeText('pet.selected', { name: petDisplayName(byName[0]) }) };
+    }
+    if (byName.length > 1) {
+      const ids = byName.map((p) => String(p.id)).join(noticeText('pet.idSeparator'));
+      return { kind: 'error', text: noticeText('pet.ambiguous', { arg, count: byName.length, ids }) };
+    }
+    return { kind: 'error', text: noticeText('pet.notFound', { arg }) };
+  };
+}
+
+/** 注册桌宠选择命令；说明与提示随语言重注册，清理由 ctx.effect 收集。 */
 export function registerPetCommand(deps: CommandPetInput): void {
-  const { ctx, effectivePetList, petDisplayName, resolveActivePetId, setActivePetId } = deps;
   // /pet 斜杠命令：选择「当前桌宠」（/chat 对话的目标）。浏览器端另有 commandUi 装饰的选择框
   // （裸输 /pet 回车或菜单点选时弹出，选中后提交 /pet <id> 走同一 handler）；手输参数认 id 或名字
   // （name 可重复：唯一命中才认，重名报错列出候选 id）。
-  ctx.effect(
-    () =>
-      ctx.commands.register({
-        name: 'pet',
-        description: '选择桌宠（/chat 对话的目标；支持选择框或手输 id/名字）',
-        input: { hint: '[宠物 id 或名字]（留空查看当前）' },
-        handler: ({ rawInput }: { rawInput: string }) => {
-          const arg = rawInput.trim();
-          let eff: Record<string, unknown>[];
-          try {
-            eff = effectivePetList();
-          } catch {
-            eff = [];
-          }
-          if (!arg) {
-            const cur = resolveActivePetId();
-            const found = eff.find((p) => String(p.id) === cur);
-            return {
-              kind: 'success',
-              text: '当前桌宠：' + (found ? petDisplayName(found) : cur || '（无可交互桌宠）'),
-            };
-          }
-          const byId = eff.find((p) => String(p.id) === arg);
-          if (byId) {
-            setActivePetId(String(byId.id));
-            return { kind: 'success', text: '已选择桌宠：' + petDisplayName(byId) };
-          }
-          const byName = eff.filter((p) => petDisplayName(p) === arg);
-          if (byName.length === 1) {
-            setActivePetId(String(byName[0].id));
-            return { kind: 'success', text: '已选择桌宠：' + petDisplayName(byName[0]) };
-          }
-          if (byName.length > 1) {
-            return {
-              kind: 'error',
-              text:
-                '「' +
-                arg +
-                '」有 ' +
-                byName.length +
-                ' 只桌宠（id：' +
-                byName.map((p) => String(p.id)).join('、') +
-                '），请用 id 指定',
-            };
-          }
-          return { kind: 'error', text: '找不到桌宠「' + arg + '」（id 或名字都行；/pet 回车可打开选择框）' };
-        },
-      }),
+  const handler = petCommandHandler(deps);
+  registerLocalizedCommand(
+    deps.ctx,
+    () => ({
+      name: 'pet',
+      description: noticeText('pet.description'),
+      input: { hint: noticeText('pet.hint') },
+      handler,
+    }),
     'dsh-pet: /pet command',
   );
 }

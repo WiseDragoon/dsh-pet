@@ -45,6 +45,9 @@ jobs:
           cp site/logo.png _site/logo.png
           # CNAME 必须在发布产物根目录，否则每次部署会把自定义域名重置掉
           cp site/CNAME _site/CNAME
+          # 英文版发布在 /en/，页面里的 logo.png、data.js 都按上一级目录引用
+          mkdir -p _site/en
+          cp site/index.en.html _site/en/index.html
           echo "--- _site ---"
           ls -la _site
 

@@ -6,6 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../../shared/lang.ts';
 import { handleInteractionRoutes } from './interaction.ts';
 import type { GeneratedReply, PetRouteDeps, RouteInput } from './types.ts';
 
@@ -73,5 +74,42 @@ describe('handleInteractionRoutes —— /whisper 的指定配图', () => {
     assert.equal((result as { status: number }).status, 200, '业务失败沿用「HTTP 200 + 失败实体」');
     assert.equal(body.ok, false);
     assert.equal(body.reason, 'unknown-image', '调用方按 reason 分支，不能被归一化掉');
+  });
+});
+
+describe('handleInteractionRoutes —— 失败说明的语言', () => {
+  /** 发一次投喂；只走到不需要读配置的两道短路校验。 */
+  const broadcast = (body: unknown) =>
+    handleInteractionRoutes(
+      {} as PetRouteDeps,
+      {
+        url: new URL('http://127.0.0.1/dsh-pet-7340/broadcast?pet=main'),
+        rest: 'broadcast',
+        method: 'POST',
+        body: JSON.stringify(body),
+      } as RouteInput,
+    );
+  const messageOf = (result: unknown): unknown => (result as { obj: { message?: unknown } }).obj.message;
+
+  test('中文：投喂空文本、非法时长与生成失败兜底逐字不变', async () => {
+    assert.equal(messageOf(await broadcast({ text: ' ' })), 'text 为空');
+    assert.equal(messageOf(await broadcast({ text: '喝水', duration: -1 })), 'duration 必须是 ≥0 的有限数字（毫秒）');
+    const { call } = harness(async () => ({ ok: false, reason: 'generate-error' }));
+    assert.equal(messageOf(await call('?pet=main')), '生成失败');
+  });
+
+  test('英文：同一批失败按英文说明', async () => {
+    setPetLang('en');
+    try {
+      assert.equal(messageOf(await broadcast({ text: '' })), 'text is empty');
+      assert.equal(
+        messageOf(await broadcast({ text: 'drink', duration: 'x' })),
+        'duration must be a finite number ≥ 0 (ms)',
+      );
+      const { call } = harness(async () => ({ ok: false, reason: 'generate-error' }));
+      assert.equal(messageOf(await call('?pet=main')), 'Generation failed');
+    } finally {
+      resetPetLang();
+    }
   });
 });

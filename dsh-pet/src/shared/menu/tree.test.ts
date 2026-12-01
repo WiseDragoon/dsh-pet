@@ -5,10 +5,22 @@
  * 免得一端改了另一端跟着漂移。
  * 跑法：node --experimental-strip-types --test src/shared/menu/tree.test.ts
  */
-import { test, describe } from 'node:test';
+import { afterEach, test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildMoreBranch, isSleepAllowedAction, readMenuItems } from './tree.ts';
+import { resetPetLang, setPetLang } from '../lang.ts';
+import type { Animations } from '../types.ts';
+import {
+  buildMenuTree,
+  buildMoreBranch,
+  displayMenuBranch,
+  isSleepAllowedAction,
+  openShortcutHint,
+  openSiteLabel,
+  readMenuItems,
+  sleepMenuLeaf,
+} from './tree.ts';
+import type { MenuBranch, MenuLeaf } from './types.ts';
 
 describe('isSleepAllowedAction —— 睡着时仍然放行的动作', () => {
   test('睡觉 / 起来 / 维护类 / 第三方菜单项放行', () => {
@@ -124,5 +136,99 @@ describe('buildMoreBranch —— 「更多」：label 唯一平铺，重名收�
       label: '更多',
       children: [{ label: '签到', action: 'third-party', owner: '插件A' }],
     });
+  });
+});
+
+/** 一份精简的动画配置：每个池放一两个内置动画，外加一个用户自加的分类与事件。 */
+const ANIMATIONS: Animations = {
+  idle: ['待机呼吸休闲'],
+  turn: ['东张西望'],
+  drag: ['被鼠标拖拽悬空反馈'],
+  clicks: ['点击回应-开心跃动'],
+  moves: { default: {}, actions: [{ name: '螃蟹走路' }] },
+  categories: [
+    { id: '小动作', weight: 20, actions: ['悠闲哼歌'] },
+    { id: '我的分类', weight: 5, actions: ['我录的动作'] },
+  ],
+  events: { whisper: ['碎碎念-发呆碎碎念'], custom: [['工作状态-雀跃庆祝']] },
+};
+
+/** 「动作」分支下的二级分组。 */
+function groupsOf(tree: ReturnType<typeof buildMenuTree>): MenuBranch[] {
+  const root = tree[0] as MenuBranch;
+  return root.children as MenuBranch[];
+}
+
+describe('多语言 —— 菜单文案按当前语言现取', () => {
+  afterEach(() => resetPetLang());
+
+  test('中文：分组名、分类名与动画名都保持原样', () => {
+    const groups = groupsOf(buildMenuTree(ANIMATIONS));
+    assert.deepEqual(
+      groups.map((group) => group.label),
+      ['待机', '转向', '拖拽', '点击回应', '移动', '小动作', '我的分类', '碎碎念', 'custom'],
+    );
+    assert.equal((groups[0].children[0] as MenuLeaf).label, '待机呼吸休闲');
+  });
+
+  test('英文：分组与内置动画换成英文，用户自加的分类、动画、事件名原样显示，点播仍按 id', () => {
+    setPetLang('en');
+    const tree = buildMenuTree(ANIMATIONS);
+    assert.equal((tree[0] as MenuBranch).label, 'Actions');
+    const groups = groupsOf(tree);
+    assert.deepEqual(
+      groups.map((group) => group.label),
+      ['Idle', 'Turn', 'Drag', 'Click reactions', 'Move', 'Little moves', '我的分类', 'Whisper', 'custom'],
+    );
+    const idle = groups[0].children[0] as MenuLeaf;
+    assert.deepEqual(idle, { label: 'Idle breathing', anim: '待机呼吸休闲' }, '显示英文名，点播仍是原 id');
+    const mine = groups[6].children[0] as MenuLeaf;
+    assert.deepEqual(mine, { label: '我录的动作', anim: '我录的动作' }, '表外动画原样显示');
+  });
+
+  test('英文：显示位置子菜单与键帽', () => {
+    setPetLang('en');
+    const branch = displayMenuBranch();
+    assert.equal(branch.label, 'Display');
+    assert.deepEqual(
+      branch.children.map((leaf) => [(leaf as MenuLeaf).label, (leaf as MenuLeaf).hint]),
+      [
+        ['Browser only', '1'],
+        ['Desktop only', '2'],
+        ['Both', '3'],
+        ['Neither', '4'],
+      ],
+    );
+  });
+
+  test('「更多」的分支名跟着语言走，第三方项名原样', () => {
+    setPetLang('en');
+    assert.deepEqual(buildMoreBranch([{ owner: '小游戏', label: '弹弓' }]), {
+      id: 'more',
+      label: 'More',
+      children: [{ label: '弹弓', action: 'third-party', owner: '小游戏' }],
+    });
+  });
+
+  test('睡觉入口：睡着是「起来」，醒着是「睡觉」，键帽同语言', () => {
+    assert.deepEqual(sleepMenuLeaf(true), { label: '起来', action: 'wake', hint: 'Z 键' });
+    assert.deepEqual(sleepMenuLeaf(false), { label: '睡觉', action: 'sleep', hint: 'Z 键' });
+    setPetLang('en');
+    assert.deepEqual(sleepMenuLeaf(true), { label: 'Wake up', action: 'wake', hint: 'Z' });
+    assert.deepEqual(sleepMenuLeaf(false), { label: 'Sleep', action: 'sleep', hint: 'Z' });
+  });
+
+  test('桌面首项：三种去向三种文案，两种语言各一套', () => {
+    assert.deepEqual(
+      [openSiteLabel('desktop'), openSiteLabel('standalone'), openSiteLabel('web')],
+      ['打开软件', '打开 AI 设置', '打开网站'],
+    );
+    assert.equal(openShortcutHint('Ctrl'), 'Ctrl+左键');
+    setPetLang('en');
+    assert.deepEqual(
+      [openSiteLabel('desktop'), openSiteLabel('standalone'), openSiteLabel('web')],
+      ['Open app', 'Open AI settings', 'Open website'],
+    );
+    assert.equal(openShortcutHint('Cmd'), 'Cmd+click');
   });
 });

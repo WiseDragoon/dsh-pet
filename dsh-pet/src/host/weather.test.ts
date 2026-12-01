@@ -1,11 +1,13 @@
 /**
  * 城市天气查询的契约测试：地名解析 → 当前天气两跳、字段非法不编数值、查不到返回 null；
  * 天气缓存 10 分钟、坐标缓存 7 天，两级各自生效。
+ * 语言：地名搜索按宠物语言带 language 参数，天气短语随语言，两级缓存都按语言分开。
  *
  * fetch 用手写替身，不联网；时钟由 now 注入，缓存过期可精确控制。
  */
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
 import { queryWeather, resetWeatherCache } from './weather.ts';
 
 /** 造一个按调用次序回应的 fetch 替身；步数用尽后一直复用最后一步。 */
@@ -190,5 +192,59 @@ describe('queryWeather —— 空数值字段', () => {
     const hit = await queryWeather('深圳', { fetchImpl: fake.impl, sleep: NO_SLEEP });
     assert.equal(hit?.temperatureC, 0);
     assert.equal(hit?.humidityPercent, 0);
+  });
+});
+
+describe('queryWeather —— 语言', () => {
+  afterEach(() => resetPetLang());
+
+  /** 深圳的英文地名搜索结果。 */
+  const SHENZHEN_EN = { results: [{ name: 'Shenzhen', latitude: 22.54554, longitude: 114.0683, country: 'China' }] };
+
+  test('中文：地名搜索带 language=zh', async () => {
+    resetWeatherCache();
+    const fake = fakeFetch([() => json(SHENZHEN), () => json(CURRENT)]);
+
+    await queryWeather('深圳', { fetchImpl: fake.impl, sleep: NO_SLEEP });
+
+    assert.ok(fake.calls[0].includes('language=zh'), fake.calls[0]);
+  });
+
+  test('英文：地名搜索带 language=en，城市名与天气短语都是英文', async () => {
+    resetWeatherCache();
+    setPetLang('en');
+    const fake = fakeFetch([() => json(SHENZHEN_EN), () => json(CURRENT)]);
+
+    const snapshot = await queryWeather('Shenzhen', { fetchImpl: fake.impl, sleep: NO_SLEEP });
+
+    assert.equal(snapshot?.city, 'Shenzhen');
+    assert.equal(snapshot?.summary, 'Overcast');
+    assert.ok(fake.calls[0].includes('language=en'), fake.calls[0]);
+  });
+
+  test('切换语言后不复用另一种语言的缓存：地名与天气都重查', async () => {
+    resetWeatherCache();
+    const fake = fakeFetch([() => json(SHENZHEN), () => json(CURRENT), () => json(SHENZHEN_EN), () => json(CURRENT)]);
+    const now = () => 1_700_000_000_000;
+
+    const zhSnapshot = await queryWeather('深圳', { fetchImpl: fake.impl, sleep: NO_SLEEP, now });
+    setPetLang('en');
+    const enSnapshot = await queryWeather('深圳', { fetchImpl: fake.impl, sleep: NO_SLEEP, now });
+
+    assert.equal(zhSnapshot?.summary, '阴');
+    assert.equal(enSnapshot?.city, 'Shenzhen');
+    assert.equal(enSnapshot?.summary, 'Overcast');
+    assert.equal(fake.calls.length, 4, '英文那次应重新查地名与天气');
+  });
+
+  test('拉丁文地名查不到：不补「市」重试，直接返回 null', async () => {
+    resetWeatherCache();
+    setPetLang('en');
+    const fake = fakeFetch([() => json({ results: [] })]);
+
+    const snapshot = await queryWeather('Atlantis', { fetchImpl: fake.impl, sleep: NO_SLEEP });
+
+    assert.equal(snapshot, null);
+    assert.equal(fake.calls.length, 1, '没有汉字的地名没有「市 / 县」这类后缀可换');
   });
 });

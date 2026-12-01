@@ -6,12 +6,13 @@
  *
  * 跑法：node --experimental-strip-types --test src/client/settings/shortcuts-card.test.ts
  */
-import { describe, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { jsx } from 'react/jsx-runtime';
 
 import { HEAR_HOTKEY_HINT } from '../../shared/chat/hear-hold.ts';
 import { CAPTURE_HOTKEY_HINT, CHAT_HOTKEY_HINT } from '../../shared/chat/hotkey.ts';
+import { resetPetLang, setPetLang } from '../../shared/lang.ts';
 import { SLEEP_HOTKEY_HINT } from '../../shared/sleep-hotkey.ts';
 import { TODO_HOTKEY_HINT } from '../../shared/todo/hotkey.ts';
 import { keycapOf, type ShortcutHost } from '../app-shortcut.ts';
@@ -151,5 +152,31 @@ describe('ShortcutsCard —— 快捷键卡', () => {
     const tree = render();
     assert.ok(texts(tree).join('\n').includes('shortcutCardTitle'), '标题应该在文本里');
     assert.ok(tips(tree).includes('shortcutCardHint'), '说明应该挂在 data-tip 上');
+  });
+});
+
+describe('ShortcutsCard —— 悬停键帽跟着宠物语言', () => {
+  afterEach(() => {
+    resetPetLang();
+  });
+
+  /** 悬停那组的键帽：每行右边那一格。 */
+  const petKeycaps = (): string[] =>
+    nodes(render())
+      .filter((node) => node.props?.className === 'dsh-pet-cfg__note' && node.tag === 'span')
+      .map((node) => String(node.props.children));
+
+  test('英文：悬停键只写键名，不带「键」字', () => {
+    setPetLang('en');
+    const keycaps = petKeycaps();
+    for (const key of ['L', 'M', 'S', 'D', 'Z']) assert.ok(keycaps.includes(key), key + ' 应该单独成一格');
+    assert.ok(keycaps.includes('1 · 2 · 3 · 4'), '显示位置四个数字键连成一行');
+    assert.ok(!keycaps.some((keycap) => keycap.includes('键')), '英文下不该残留中文');
+  });
+
+  test('切回中文：下一次渲染又是中文键帽', () => {
+    setPetLang('en');
+    setPetLang('zh');
+    assert.ok(petKeycaps().includes(CHAT_HOTKEY_HINT), '中文键帽应与原有文案一致');
   });
 });

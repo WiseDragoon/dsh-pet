@@ -1,9 +1,10 @@
 /**
  * 环境气泡视图的契约测试：标题、大字气温、三行键值与脚注都只在一处拼（两端共用）。
  */
-import { describe, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { envBubbleView } from './env-view.ts';
+import { resetPetLang, setPetLang } from './lang.ts';
 import type { EnvState } from './state.ts';
 
 /** 一份带天气的读数（字段与 /environment 写进 sections.env 的同形）。 */
@@ -80,5 +81,30 @@ describe('envBubbleView —— 查不到与缺字段', () => {
       weather: { ...WITH_WEATHER.weather!, observedAt: '2026-11-12' },
     });
     assert.equal(view.footer, undefined);
+  });
+});
+
+describe('envBubbleView —— 英文界面', () => {
+  afterEach(() => resetPetLang());
+
+  test('标签与脚注换成英文；地名按「市, 省」拼，天气短语原样展示', () => {
+    setPetLang('en');
+    const view = envBubbleView({ ...WITH_WEATHER, region: 'Jiangxi', city: 'Nanchang' });
+    assert.equal(view.title, 'Nanchang, Jiangxi');
+    assert.equal(view.summary, '阴', '短语是宿主给的数据，这里不翻');
+    assert.deepEqual(view.rows, [
+      { label: 'Feels like', value: '14.5°C' },
+      { label: 'Humidity', value: '76%' },
+      { label: 'Wind', value: '0.8 km/h' },
+    ]);
+    assert.equal(view.footer, 'Observed 08:45');
+  });
+
+  test('只有一段地名就用那一段；都没有退回 Weather；查不到天气给英文说明', () => {
+    setPetLang('en');
+    assert.equal(envBubbleView({ city: 'Nanchang', petId: 'main', ts: 1 }).title, 'Nanchang');
+    const empty = envBubbleView({ petId: 'main', ts: 1 });
+    assert.equal(empty.title, 'Weather');
+    assert.equal(empty.emptyText, "Can't get the weather right now");
   });
 });

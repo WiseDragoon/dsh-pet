@@ -5,15 +5,25 @@
  * 每个键作用于鼠标停着的那只宠物；`3`/`4` 会让它从网页端消失，因此这两个键是单向门。
  * @module dsh-pet/src/shared/display-hotkey
  */
-import { isBareKey } from './hotkey.ts';
+import { hotkeyHint, isBareKey } from './hotkey.ts';
 import type { HotkeyEvent } from './hotkey.ts';
 import type { PetDisplay } from './types.ts';
 
 /** 数字键对应的显示位置，下标从 1 起；改顺序等于改快捷键，必须同步菜单。 */
 export const DISPLAY_ORDER = ['web', 'desktop', 'both', 'none'] as const satisfies readonly PetDisplay[];
 
-/** 菜单项右侧的键帽文案；下标与 {@link DISPLAY_ORDER} 对齐。 */
-export const DISPLAY_HOTKEY_HINTS: readonly string[] = DISPLAY_ORDER.map((_, index) => String(index + 1) + ' 键');
+/** 菜单项右侧的键帽文案，按当前语言现取；下标与 {@link DISPLAY_ORDER} 对齐。 */
+export function displayHotkeyHints(): readonly string[] {
+  return DISPLAY_ORDER.map((_, index) => hotkeyHint(String(index + 1)));
+}
+
+/**
+ * 冻结的中文键帽，下标与 {@link DISPLAY_ORDER} 对齐。
+ * @deprecated 0.4.9 起改用 {@link displayHotkeyHints}：本常量不随语言变化，只为旧调用方保留。
+ */
+export const DISPLAY_HOTKEY_HINTS: readonly string[] = DISPLAY_ORDER.map((_, index) =>
+  hotkeyHint(String(index + 1), 'zh'),
+);
 
 /**
  * 这次按键该切到哪个显示位置。

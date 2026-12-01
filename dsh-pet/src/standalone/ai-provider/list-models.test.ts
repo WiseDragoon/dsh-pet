@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { resetPetLang, setPetLang } from '../../shared/lang.ts';
 import { DEFAULT_AI_SETTINGS, type StandaloneAiSettings } from '../ai-config.ts';
 import type { AiFetch } from '../ai-transport.ts';
 import { discoverModels } from './list-models.ts';
@@ -157,4 +158,23 @@ test('opencode 的清单请求带上会话头，普通端点不带', async () =>
   const plain = recorder(() => json({ data: [{ id: 'm' }] }));
   await discoverModels(plain.fetchImpl, settings, {});
   assert.equal('x-opencode-session' in plain.calls[0].headers, false, '别家不该收到我们的会话 ID');
+});
+
+test('英文：失败说明随宠物语言', async () => {
+  setPetLang('en');
+  try {
+    const { fetchImpl } = recorder(() => json({ error: 'nope' }, 401));
+    assert.deepEqual(await discoverModels(fetchImpl, settings, {}), {
+      ok: false,
+      code: 'auth',
+      message: 'Authentication failed (HTTP 401/403): check that the API key is correct',
+    });
+    assert.deepEqual(await discoverModels(fetchImpl, { ...settings, baseUrl: '' }, {}), {
+      ok: false,
+      code: 'input',
+      message: 'Enter the API address (Base URL) first',
+    });
+  } finally {
+    resetPetLang();
+  }
 });

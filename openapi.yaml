@@ -67,6 +67,8 @@ info:
     - **素材端点**（`/thumb`、`/pic`、`/font`、`/sound`、`/notify-icon`）返回文件流：
       成功是二进制，找不到就是 `404` 纯文本，**不套**失败实体。
 
+    本文档另有英文版 `openapi.en.yaml`（同目录），两份除说明文字外完全一致。
+
   license:
     name: MIT
     identifier: MIT
@@ -2371,6 +2373,54 @@ paths:
         "405":
           $ref: "#/components/responses/MethodNotAllowed"
 
+  /dsh-pet-7340/locale:
+    post:
+      tags: [Config]
+      operationId: reportLocale
+      summary: 上报 DSH 页面的生效语言
+      description: |
+        **内部通道**：浏览器半侧在页面加载时与 DSH 切换语言时自动上报，第三方不用调。
+        DSH 处于自动选择语言时，宿主只能从页面得知用户看到的是哪种语言；宿主据此重新解析宠物语言
+        （配置 `language` 强制 → DSH 语言设置 → 本上报 → 系统语言 → 英文），结果写进 `sections.locale` 并在此回执。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [locale]
+              properties:
+                locale:
+                  type: string
+                  maxLength: 35
+                  pattern: "^[A-Za-z]{2,8}(?:[-_][A-Za-z0-9]{1,8})*$"
+                  description: 语言标签，如 `zh-CN`、`en`。
+      responses:
+        "200":
+          description: |
+            已重新解析，返回生效结果。`locale` 不是合法的语言标签 → 同样是 `200` +
+            `{ "ok": false, "reason": "bad-request", "message": "..." }`。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/PetLocale"
+                  - $ref: "#/components/schemas/FailureResponse"
+        "400":
+          description: "请求体不是合法 JSON（`reason: invalid-json`）。"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailureResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "413":
+          description: "请求体超过 1 KiB（`reason: payload-too-large`）。"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailureResponse"
+
   /dsh-pet-7340/quit:
     get:
       tags: [Action]
@@ -3727,6 +3777,8 @@ components:
               $ref: "#/components/schemas/ConfigLeaf"
             focusSession:
               $ref: "#/components/schemas/FocusSessionLeaf"
+            locale:
+              $ref: "#/components/schemas/LocaleLeaf"
         pets:
           type: object
           description: 每只宠物各自一份；键是宠物 id（**可含点号，勿切分**）
@@ -3782,6 +3834,11 @@ components:
               config:
                 counter: 1755000000600
                 data: {}
+              locale:
+                counter: 1755000000001
+                data:
+                  lang: zh
+                  source: dsh
             pets:
               main:
                 say:
@@ -4068,6 +4125,38 @@ components:
                   type: integer
                   format: int64
                   description: 写入时刻（毫秒）。消费端据此判重，不回退。
+
+    LocaleLeaf:
+      type: object
+      required: [counter, data]
+      description: |
+        **宠物语言**（状态，不是事件）。宿主启动时就写好，之后只在解析结果变化时重写：
+        配置 `language` 改了、DSH 的语言设置变了、DSH 页面上报了新的生效语言（`POST /locale`）。
+        浏览器、桌面窗与独立设置页都据此切换文案，首拉即可直接使用。
+      properties:
+        counter:
+          $ref: "#/components/schemas/Counter"
+        data:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/PetLocale"
+
+    PetLocale:
+      type: object
+      required: [lang, source]
+      description: 宠物语言的解析结果。
+      properties:
+        lang:
+          type: string
+          enum: [zh, en]
+          description: 生效语言：只有中文与英文两种，其余语言一律按英文。
+        source:
+          type: string
+          enum: [config, dsh, page, system, default]
+          description: |
+            结果来源：`config` = 配置 `language` 强制；`dsh` = DSH 语言设置；`page` = DSH 页面上报；
+            `system` = 宿主的系统语言；`default` = 都拿不到时的英文兜底。
+            为 `config` 时，设置页「桌宠配置」与桌宠对话面板也改用这种语言，不再跟随 DSH。
 
     NotifyFrame:
       oneOf:
@@ -4721,6 +4810,13 @@ components:
             **0 = 不限制（全部发）**。
             为什么要它：整张清单每条消息都要附，token 随张数线性增长，限制后配图开销上限可控。
             设置页「AI 模型与对话上下文」区的数字输入框写的就是它。缺失默认 10。
+        language:
+          type: string
+          enum: [auto, zh, en]
+          description: |
+            宠物语言（全局，只读 main 条目）：`auto` 跟随 DSH 的语言设置（DSH 自动选择时看页面语言，再看系统语言，
+            不是中文一律用英文）；`zh` / `en` 强制指定，设置页「桌宠配置」与桌宠对话面板也随之改用。
+            设置页「语言」卡的下拉框写的就是它。缺失默认 `auto`。
 
     PetConfigEntry:
       type: object
@@ -4854,5 +4950,4 @@ components:
         removed:
           type: integer
           description: 删掉的条数；0 = 本来就没有（幂等）
-
 

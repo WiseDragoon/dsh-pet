@@ -1,0 +1,63 @@
+/**
+ * 服务商与实现注册表的文案（余额失败说明、音色与实现展示名、注册校验错误、出站请求错误）的中文原文；
+ * 键集是 provider 字典的真源。
+ */
+export const zh = {
+  // 余额：失败说明进余额气泡的次要行
+  'balance.timeout': '余额查询超时（{seconds} 秒），请稍后重试',
+  'balance.credentialMissing': '缺少凭证 {ref}',
+  'balance.accountMissing': '缺少账号服务（{provider}）',
+  'balance.fieldInvalid': 'dsh-pet: 余额数据非法字段 {field}',
+  'balance.amountInvalid': 'dsh-pet: 账号余额金额非法 {field}',
+  'balance.commandcode.noCredits': 'dsh-pet: commandcode 响应缺少 credits',
+  'balance.commandcode.noQuota': 'dsh-pet: commandcode credits 响应缺少额度字段',
+  'balance.commandcode.noTotalCost': 'dsh-pet: commandcode usage 响应缺少 totalCost',
+  'balance.account.signedOut': 'dsh-pet: 账号未登录（deepseek-account）',
+  'balance.account.queryFailed': 'dsh-pet: 账号余额查询失败',
+  'balance.account.noWallet': 'dsh-pet: 账号没有充值钱包余额',
+  'balance.account.walletInvalid': 'dsh-pet: 账号钱包结构非法',
+  'balance.account.serviceMissing': 'dsh-pet: 缺少账号服务（{provider}）',
+  'balance.official.noInfos': 'dsh-pet: deepseek balance 响应缺少 balance_infos',
+  'balance.opencode.noUsage': 'dsh-pet: opencode usage 响应缺少 usage',
+  'balance.opencode.noWindows': 'dsh-pet: opencode usage 响应缺少窗口',
+  'balance.registry.notObject': 'provider 定义必须是对象',
+  'balance.registry.idInvalid': 'id 必须是非空字符串',
+  'balance.registry.fetchInvalid': 'fetch 必须是函数',
+  'balance.registry.builtin': '不能覆盖内置服务商: {id}',
+  'balance.registry.duplicate': '该服务商 id 已被注册: {id}',
+  // 语音、识别与记忆三张注册表共用的校验口径
+  'provider.idInvalid': 'provider id 必须是小写 kebab-case，收到 {got}',
+  'provider.nameInvalid': 'provider {id} 的 name 必须是非空字符串',
+  'provider.timeoutInvalid': 'provider {id} 的 timeoutMs 必须是正有限数，收到 {got}',
+  'voice.notObject': '语音 provider 定义必须是对象',
+  'voice.synthesizeInvalid': 'provider {id} 的 synthesize 必须是函数',
+  'voice.formatInvalid': 'provider {id} 的 format 必须是 mp3 或 wav，收到 {got}',
+  'voice.voicesInvalid': 'provider {id} 的 voices 必须是非空数组',
+  'voice.voiceNotObject': 'provider {id} 的 voices 项必须是对象',
+  'voice.voiceIdInvalid': "provider {id} 的音色 id 必须是非空且不含 '/' 的字符串，收到 {got}",
+  'voice.voiceNameMissing': 'provider {id} 的音色 {voice} 缺少 name',
+  'voice.voiceIdDuplicate': 'provider {id} 的音色 id 重复: {voice}',
+  'voice.duplicate': 'provider id 已被注册: {id}',
+  'voice.deepseek.stella': '海星',
+  'voice.deepseek.tide': '暗潮',
+  'voice.tag.female': '女声',
+  'voice.tag.male': '男声',
+  'speech.notObject': '语音识别 provider 定义必须是对象',
+  'speech.transcribeInvalid': 'provider {id} 的 transcribe 必须是函数',
+  'speech.duplicate': '识别 provider id 已被注册: {id}',
+  'speech.dsh.name': 'DSH 语音插件',
+  'memory.notObject': '记忆 provider 定义必须是对象',
+  'memory.nativeReserved': '不能占用内置实现标识: {id}',
+  'memory.hooksMissing': 'provider {id} 的 recall / capture / generate 至少要有一个是函数',
+  'memory.duplicate': '记忆 provider id 已被注册: {id}',
+  'memory.native.name': '内置记忆',
+  'memory.powercontext.scopeSummary': '桌面宠物 {petId} 的对话记忆，由插件自动创建。',
+  // 出站 JSON 请求：label 是端点名，不带地址与响应体
+  'fetch.failed': '{label} 请求失败',
+  'fetch.timeout': '{label} 请求超时',
+  'fetch.httpStatus': '{label} 返回 HTTP {status}',
+  'fetch.notJson': '{label} 返回的不是 JSON',
+  'fetch.readFailed': '{label} 响应读取失败',
+};
+
+export type Key = keyof typeof zh;

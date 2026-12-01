@@ -470,6 +470,27 @@ function applyMenuLeaf(leaf) {
   for (const s of sprites) s.menuItems = items;
 }
 
+/** 语言叶子 → 本窗口的当前语言。它是状态而不是事件：首拉就要装上，否则英文界面会先显示一阵中文。
+ *  值没变时 setPetLang 什么都不做；变了由 startLoops 里的订阅重绘气泡、改标题、通知主进程。
+ *  订阅者出错不能打断这一拍：同一拍里排在后面的叶子（说话、动画）还等着分发。 */
+function applyLocaleLeaf(leaf) {
+  const hit = leaf ? S.readLocale(leaf.data) : null;
+  if (!hit) return;
+  try {
+    S.setPetLang(hit.lang);
+  } catch (e) {
+    console.error('[dsh-pet] 语言切换后的重绘失败', e);
+  }
+}
+
+/** 语言变了：气泡按新语言重绘（面板与对话框各自订阅、自己重写），窗口标题跟着换，
+ *  并请主进程重建托盘——托盘在主进程，读不到这里的共享层。 */
+function onLocaleChanged(lang) {
+  document.title = S.desktopText('window.title');
+  for (const s of sprites) s.renderBubble();
+  if (window.petBridge && typeof window.petBridge.setLang === 'function') window.petBridge.setLang(lang);
+}
+
 /** 跑一拍 /state。返回 true = 按长轮询命中（宿主支持长轮询，可以立刻再请求）。 */
 async function pollStateOnce() {
   try {
@@ -484,6 +505,8 @@ async function pollStateOnce() {
     if (stateLongPoll) stateSince = s.counter;
     if (stateBaseline === null) {
       stateBaseline = S.flattenCounters(s); // 首拉：只记基线，不渲染（避免启动/重载时重放旧气泡）
+      // 语言与第三方菜单项一样是状态：首拉就要装上
+      applyLocaleLeaf(s.sections ? s.sections.locale : null);
       // 第三方菜单项是状态而不是事件：首拉就要装上，否则 helper 重启后要等下次注册才出现
       applyMenuLeaf(s.sections ? s.sections.menu : null);
       // 睡觉同样是状态：helper 重启 / 重载配置后宿主仍记着它在睡，这里必须补一次；
@@ -495,7 +518,8 @@ async function pollStateOnce() {
     }
     for (const change of S.takeChanged(s, stateBaseline)) {
       if (change.leaf.data === null) continue;
-      if (change.path === 'sections.balance') applyBalanceLeaf(change.leaf);
+      if (change.path === 'sections.locale') applyLocaleLeaf(change.leaf);
+      else if (change.path === 'sections.balance') applyBalanceLeaf(change.leaf);
       else if (change.path === 'sections.env') applyEnvLeaf(change.leaf);
       else if (change.path === 'sections.workStatus') applyWorkStatusLeaf(change.leaf);
       else if (change.path === 'sections.menu') applyMenuLeaf(change.leaf);
@@ -529,6 +553,9 @@ async function pollStateOnce() {
 function startLoops() {
   if (loopsStarted) return;
   loopsStarted = true;
+
+  // 订阅在首拉之前挂上：首拉带来的语言若与启动参数不同，同样要重绘并通知主进程。
+  S.onPetLangChange(onLocaleChanged);
 
   // 语音状态一变就重绘气泡：转圈 → 喇叭（或退回无角标）要立刻反映出来，
   // 不能等到下一条消息把气泡重画。桌面端没有 react，只能靠订阅手动重绘。

@@ -7,6 +7,7 @@
  */
 import { join } from 'node:path';
 import { ROUTE_SEGMENT } from '../../../shared/constants.ts';
+import { getPetLang } from '../../../shared/lang.ts';
 import { PACKAGE_ROOT } from '../../paths.ts';
 import { isDesktopHost } from '../../host-shape.ts';
 import type { DesktopHelperDeps } from './types.ts';
@@ -129,6 +130,9 @@ export function createDesktopSpawn(deps: DesktopSpawnInput) {
           //   web        = dsh web → DSH 站点
           DSH_PET_OPEN_TARGET: resolveOpenTarget(siteUrl, isDesktopHost()),
           DSH_PET_SCALE: '1',
+          // 宠物语言（zh / en）：托盘在 Electron 主进程里，读不到 /state，启动时靠它取文案；
+          // 之后的切换由渲染端经 IPC 转告主进程
+          DSH_PET_LANG: getPetLang(),
           // 打开 bridge 协议：main.js 注册 dsh-pet-bridge scheme，把渲染端请求经管道转给宿主
           DSH_PET_BRIDGE: '1',
           // 每只桌面宠物一个局部小窗口：透传宠物列表（[{id,size}]）

@@ -11,9 +11,10 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { resetPetLang, setPetLang } from '../shared/lang.ts';
+import { apiText } from './locales/index.ts';
 import {
   SURFACES,
-  SURFACE_TEXT,
   displayCovers,
   isDisplayed,
   normalizeSurface,
@@ -97,8 +98,19 @@ describe('voiceTargetOfSurface —— 请求面落成该由哪一端念', () => 
   });
 });
 
-describe('SURFACE_TEXT —— 与文档共用同一句', () => {
+describe('surface 缺省说明 —— 与文档共用同一句', () => {
   test('四个取值全部出现在文案里（改了取值集合这里会红）', () => {
-    for (const s of SURFACES) assert.ok(SURFACE_TEXT.includes(s), '文案缺 ' + s);
+    assert.equal(apiText('surface.required'), 'surface 必填：web / desktop / both / any');
+    for (const s of SURFACES) assert.ok(apiText('surface.required').includes(s), '文案缺 ' + s);
+  });
+
+  test('英文：按调用时的语言取，四个取值同样齐全', () => {
+    setPetLang('en');
+    try {
+      assert.equal(apiText('surface.required'), 'surface is required: web / desktop / both / any');
+      for (const s of SURFACES) assert.ok(apiText('surface.required').includes(s), '英文文案缺 ' + s);
+    } finally {
+      resetPetLang();
+    }
   });
 });
