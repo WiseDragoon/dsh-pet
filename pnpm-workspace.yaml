@@ -1,4 +1,0 @@
-# 仓库根的 pnpm 标记，不是工作区配置：真正的配置在 dsh-pet/pnpm-workspace.yaml，在 dsh-pet/ 里运行的 pnpm 只认那一份。
-# 从 Git 地址安装插件（…/dsh-pet#path:/dsh-pet）时，pnpm 只在仓库根往上找锁文件或本文件来决定用谁构建；
-# 找不到就改用 npm，npm 不读 dsh-pet/pnpm-lock.yaml，会装上范围内最新的工具版本，构建可能因此失败。
-packages: []
