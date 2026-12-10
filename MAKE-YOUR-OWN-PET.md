@@ -41,7 +41,7 @@ python chroma_step02.py      # 绿幕抠像转透明 → step02/
 
 # 路线 B（可选）：PR 手工抠像覆盖（针对含第三方物品/自动抠像效果不佳的动作）
 #   1. 在 PR 里手工抠像，导出带 alpha 的透明 .mov（如 ProRes 4444 with Alpha）
-#   2. 放入 pr/，文件名与动作名一致（如 吃白饭.mov）
+#   2. 放入 pr/，文件名与动作名一致（如 free-rice.mov）
 python pr_import_step02.py   # pr/*.mov → step02/（透明 webm，覆盖该动作自动抠像结果）
 
 # 后续步骤两条路线共用：

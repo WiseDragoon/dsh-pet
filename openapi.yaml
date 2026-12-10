@@ -122,7 +122,7 @@ paths:
           "pets": {
             "main": {
               "say":      { "counter": 1755000000003, "data": { "text": "……", "duration": 10000, "anim": true } },
-              "anim":     { "counter": 1755000000004, "data": { "name": "东张西望" } },
+              "anim":     { "counter": 1755000000004, "data": { "name": "look-around" } },
               "position": { "counter": 1755000000005, "data": { "x": 0.5, "y": 0.35, "mode": "spring" } },
               "throw":    { "counter": 1755000000006, "data": { "angle": 45, "power": 1 } },
               "lock":     { "counter": 1755000000007, "data": { "locked": false } }
@@ -771,7 +771,7 @@ paths:
                     （`idle` / `turn` / `drag` / `clicks` / `moves.actions` / `categories` /
                     `events` 这七类池子的并集），否则 `ok: false` + `reason: unknown-animation`。
                     与 `url` 二选一。
-                  example: 东张西望
+                  example: look-around
                 url:
                   type: string
                   format: uri
@@ -797,16 +797,16 @@ paths:
               turn:
                 summary: 播一段转向动画（池内名字）
                 value:
-                  name: 东张西望
+                  name: look-around
               facing:
                 summary: 指定朝向（朝右，镜像）
                 value:
-                  name: 东张西望
+                  name: look-around
                   facing: right
               move:
                 summary: 播一段移动动画（会真的走过去，与菜单一致）
                 value:
-                  name: 螃蟹走路
+                  name: crab-walk
               byUrl:
                 summary: 播一段**自己托管**的动画（给完整地址，不查池）
                 value:
@@ -3851,7 +3851,7 @@ components:
                 anim:
                   counter: 1755000000400
                   data:
-                    name: 东张西望
+                    name: look-around
                     playbackId: pb-mfh2k1-1
                 position:
                   counter: 1755000000500
@@ -4296,7 +4296,7 @@ components:
             要播放的动画名（等于 `animations` 配置里菜单可点到的某个名字）。
             消费端按「素材根 + 名字」拼 `/thumb/<素材根>/<名>.webm` 换源，并走**菜单语义**
             （文字类先强制朝左的镜像修正、移动类走真实位移、其余播一遍）。
-          example: 东张西望
+          example: look-around
         url:
           type: string
           description: |
@@ -4434,15 +4434,15 @@ components:
         start:
           type: string
           description: 入睡过渡（播一次）。
-          example: 睡觉-开始
+          example: sleep-start
         loop:
           type: string
           description: 睡眠循环（无限播，不触发 ended）。
-          example: 睡觉-循环
+          example: sleep-loop
         end:
           type: string
           description: 醒来过渡（播一次）；播完回随机链。
-          example: 睡觉-起来
+          example: sleep-wake-up
 
     SleepOff:
       type: object

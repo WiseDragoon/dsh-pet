@@ -115,12 +115,12 @@ $DSH_HOME/dsh-pet/
     "categories": [],
     "events": {
       "balance": [
-        "余额-钱袋满溢",
-        "余额-金袋叮当",
-        "余额-钱袋如常",
-        "余额-数金皱眉",
-        "余额-袋空如洗",
-        "余额-分文不剩",
+        "balance-overflowing-purse",
+        "balance-jingling-purse",
+        "balance-purse-as-usual",
+        "balance-frowning-at-coins",
+        "balance-empty-purse",
+        "balance-not-a-penny-left",
       ],
     },
   },

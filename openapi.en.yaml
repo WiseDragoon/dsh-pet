@@ -128,7 +128,7 @@ paths:
           "pets": {
             "main": {
               "say":      { "counter": 1755000000003, "data": { "text": "…", "duration": 10000, "anim": true } },
-              "anim":     { "counter": 1755000000004, "data": { "name": "东张西望" } },
+              "anim":     { "counter": 1755000000004, "data": { "name": "look-around" } },
               "position": { "counter": 1755000000005, "data": { "x": 0.5, "y": 0.35, "mode": "spring" } },
               "throw":    { "counter": 1755000000006, "data": { "angle": 45, "power": 1 } },
               "lock":     { "counter": 1755000000007, "data": { "locked": false } }
@@ -849,7 +849,7 @@ paths:
                     the pet's `animations` config (the union of the seven pools `idle` / `turn` / `drag` / `clicks` /
                     `moves.actions` / `categories` / `events`), otherwise `ok: false` +
                     `reason: unknown-animation`. Mutually exclusive with `url`.
-                  example: 东张西望
+                  example: look-around
                 url:
                   type: string
                   format: uri
@@ -880,16 +880,16 @@ paths:
               turn:
                 summary: Play a turn animation (a name from the pool)
                 value:
-                  name: 东张西望
+                  name: look-around
               facing:
                 summary: Specify the facing (right, mirrored)
                 value:
-                  name: 东张西望
+                  name: look-around
                   facing: right
               move:
                 summary: Play a movement animation (the pet really walks over, same as the menu)
                 value:
-                  name: 螃蟹走路
+                  name: crab-walk
               byUrl:
                 summary: Play a **self-hosted** animation (full address given, not checked against the pool)
                 value:
@@ -4120,7 +4120,7 @@ components:
                 anim:
                   counter: 1755000000400
                   data:
-                    name: 东张西望
+                    name: look-around
                     playbackId: pb-mfh2k1-1
                 position:
                   counter: 1755000000500
@@ -4585,7 +4585,7 @@ components:
             Consumers build `/thumb/<asset-root>/<name>.webm` from "asset root + name" to switch sources, and follow
             **the menu semantics** (the mirroring fix that first forces text animations to face left, real
             displacement for movement animations, playing everything else once).
-          example: 东张西望
+          example: look-around
         url:
           type: string
           description: |
@@ -4731,15 +4731,15 @@ components:
         start:
           type: string
           description: Falling-asleep transition (played once).
-          example: 睡觉-开始
+          example: sleep-start
         loop:
           type: string
           description: Sleep loop (played forever, never triggers ended).
-          example: 睡觉-循环
+          example: sleep-loop
         end:
           type: string
           description: Waking-up transition (played once); returns to the random chain afterwards.
-          example: 睡觉-起来
+          example: sleep-wake-up
 
     SleepOff:
       type: object

@@ -41,7 +41,7 @@ python chroma_step02.py      # key out the green screen into transparency → st
 
 # Route B (optional): manual keying in PR overrides the automatic result (for actions with third-party props / where automatic keying falls short)
 #   1. Key it by hand in PR and export a transparent .mov with alpha (e.g. ProRes 4444 with Alpha)
-#   2. Put it in pr/, with a file name matching the action name (e.g. 吃白饭.mov)
+#   2. Put it in pr/, with a file name matching the action name (e.g. free-rice.mov)
 python pr_import_step02.py   # pr/*.mov → step02/ (transparent webm, overrides the automatic keying result for that action)
 
 # The remaining steps are shared by both routes:

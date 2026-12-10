@@ -6,8 +6,8 @@ mov 转成透明 webm，写入 step02/，覆盖该动作此前的自动抠像结
 normalize_step03.py → encode_thumbs.py，整条素材链其余环节不变。
 
 使用：
-  1. 把 PR 导出的透明 mov 放进 pr/，文件名与动作名一致（如 吃汤圆.mov）。
-  2. 运行 `python pr_import_step02.py` → 生成 step02/吃汤圆.webm。
+  1. 把 PR 导出的透明 mov 放进 pr/，文件名与动作名一致（如 tangyuan.mov）。
+  2. 运行 `python pr_import_step02.py` → 生成 step02/tangyuan.webm。
   3. 接着跑 normalize_step03.py、encode_thumbs.py（增量：本动作重做，其余 SKIP）。
   4. 把 step04 结果同步到 dsh-pet/assets/thumb/。
 

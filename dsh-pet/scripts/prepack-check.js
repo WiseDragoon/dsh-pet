@@ -94,8 +94,8 @@ for (const f of required) {
 }
 
 // 待机动画是播放链的起点，缺了宠物立不起来；浏览器与桌面 Helper 共用这一份 webm。
-const idleWebm = join(ROOT, 'assets', 'webm', '待机呼吸休闲.webm');
-existsSync(idleWebm) ? ok('idle webm present') : fail('missing 待机呼吸休闲.webm thumb');
+const idleWebm = join(ROOT, 'assets', 'webm', 'idle-breathing.webm');
+existsSync(idleWebm) ? ok('idle webm present') : fail('missing idle-breathing.webm thumb');
 
 // 原始母版（1200×1200）体积超限，应放 GitHub Releases，不进 npm 包。
 // assets/ 根下若有 .webm 就是原始母版，播放素材在 assets/webm|mov 子目录。

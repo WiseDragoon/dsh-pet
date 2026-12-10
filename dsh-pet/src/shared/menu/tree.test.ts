@@ -141,16 +141,16 @@ describe('buildMoreBranch —— 「更多」：label 唯一平铺，重名收�
 
 /** 一份精简的动画配置：每个池放一两个内置动画，外加一个用户自加的分类与事件。 */
 const ANIMATIONS: Animations = {
-  idle: ['待机呼吸休闲'],
-  turn: ['东张西望'],
-  drag: ['被鼠标拖拽悬空反馈'],
-  clicks: ['点击回应-开心跃动'],
-  moves: { default: {}, actions: [{ name: '螃蟹走路' }] },
+  idle: ['idle-breathing'],
+  turn: ['look-around'],
+  drag: ['dangling-while-dragged'],
+  clicks: ['click-happy-hop'],
+  moves: { default: {}, actions: [{ name: 'crab-walk' }] },
   categories: [
-    { id: '小动作', weight: 20, actions: ['悠闲哼歌'] },
+    { id: '小动作', weight: 20, actions: ['humming-along'] },
     { id: '我的分类', weight: 5, actions: ['我录的动作'] },
   ],
-  events: { whisper: ['碎碎念-发呆碎碎念'], custom: [['工作状态-雀跃庆祝']] },
+  events: { whisper: ['whisper-spacing-out'], custom: [['work-happy-dance']] },
 };
 
 /** 「动作」分支下的二级分组。 */
@@ -162,13 +162,13 @@ function groupsOf(tree: ReturnType<typeof buildMenuTree>): MenuBranch[] {
 describe('多语言 —— 菜单文案按当前语言现取', () => {
   afterEach(() => resetPetLang());
 
-  test('中文：分组名、分类名与动画名都保持原样', () => {
+  test('中文：分组名、分类名保持原样，动画显示中文名，点播仍按 id', () => {
     const groups = groupsOf(buildMenuTree(ANIMATIONS));
     assert.deepEqual(
       groups.map((group) => group.label),
       ['待机', '转向', '拖拽', '点击回应', '移动', '小动作', '我的分类', '碎碎念', 'custom'],
     );
-    assert.equal((groups[0].children[0] as MenuLeaf).label, '待机呼吸休闲');
+    assert.deepEqual(groups[0].children[0], { label: '待机呼吸休闲', anim: 'idle-breathing' });
   });
 
   test('英文：分组与内置动画换成英文，用户自加的分类、动画、事件名原样显示，点播仍按 id', () => {
@@ -181,7 +181,7 @@ describe('多语言 —— 菜单文案按当前语言现取', () => {
       ['Idle', 'Turn', 'Drag', 'Click reactions', 'Move', 'Little moves', '我的分类', 'Whisper', 'custom'],
     );
     const idle = groups[0].children[0] as MenuLeaf;
-    assert.deepEqual(idle, { label: 'Idle breathing', anim: '待机呼吸休闲' }, '显示英文名，点播仍是原 id');
+    assert.deepEqual(idle, { label: 'Idle breathing', anim: 'idle-breathing' }, '显示英文名，点播仍是原 id');
     const mine = groups[6].children[0] as MenuLeaf;
     assert.deepEqual(mine, { label: '我录的动作', anim: '我录的动作' }, '表外动画原样显示');
   });

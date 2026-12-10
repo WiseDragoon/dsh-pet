@@ -85,28 +85,28 @@ describe('memeCatalog —— 给模型看的候选清单', () => {
 });
 
 describe('图与动作标记共存 —— 两个开关同时开启时的剥离顺序', () => {
-  const NAMES = ['优雅女仆舞', '原地小憩沉眠'];
+  const NAMES = ['elegant-maid-dance', 'little-nap'];
 
   test('两个标记同时出现：各取一个，正文只剩文字', () => {
-    const acted = extractChatAction('好呀～看我转一圈！\n[动作:优雅女仆舞]\n[图:可爱]', NAMES);
+    const acted = extractChatAction('好呀～看我转一圈！\n[动作:elegant-maid-dance]\n[图:可爱]', NAMES);
     const picked = extractChatImage(acted.text, POOL);
-    assert.equal(acted.action, '优雅女仆舞');
+    assert.equal(acted.action, 'elegant-maid-dance');
     assert.equal(picked.image, '可爱');
     assert.equal(picked.text, '好呀～看我转一圈！');
   });
 
   test('顺序反过来（图在前、动作在后）同样剥得干净', () => {
-    const acted = extractChatAction('好呀\n[图:可爱]\n[动作:原地小憩沉眠]', NAMES);
+    const acted = extractChatAction('好呀\n[图:可爱]\n[动作:little-nap]', NAMES);
     const picked = extractChatImage(acted.text, POOL);
-    assert.equal(acted.action, '原地小憩沉眠');
+    assert.equal(acted.action, 'little-nap');
     assert.equal(picked.image, '可爱');
     assert.equal(picked.text, '好呀');
   });
 
   test('只写动作：配图解析保持原样，不凭空配图', () => {
-    const acted = extractChatAction('嗯嗯\n[动作:优雅女仆舞]', NAMES);
+    const acted = extractChatAction('嗯嗯\n[动作:elegant-maid-dance]', NAMES);
     const picked = extractChatImage(acted.text, POOL);
-    assert.equal(acted.action, '优雅女仆舞');
+    assert.equal(acted.action, 'elegant-maid-dance');
     assert.equal(picked.image, undefined);
     assert.equal(picked.text, '嗯嗯');
   });

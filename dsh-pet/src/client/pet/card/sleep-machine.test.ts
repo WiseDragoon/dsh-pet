@@ -12,14 +12,14 @@ import type { CardHub } from './hub.ts';
 import type { SleepState } from '../../../shared/state.ts';
 
 /** 睡着时的叶子：三段名由宿主挑定，状态机只负责按顺序播。 */
-const ASLEEP: SleepState = { sleeping: true, start: '睡觉-开始', loop: '睡觉-循环', end: '睡觉-起来' };
+const ASLEEP: SleepState = { sleeping: true, start: 'sleep-start', loop: 'sleep-loop', end: 'sleep-wake-up' };
 /** 醒来的叶子：只有 sleeping 一个字段。 */
 const AWAKE: SleepState = { sleeping: false };
 
 /** 造一套只记录换源调用的运行时；本模块用不到的卡片成员按类型断言补空。 */
 function harness() {
   const calls: string[] = [];
-  let anim = '待机呼吸休闲';
+  let anim = 'idle-breathing';
   let once = true;
   const hub = {
     cfg: () => ({ id: 'pet-1' }),
@@ -62,12 +62,12 @@ describe('sleep-machine —— 进入与循环', () => {
 
     sleep.apply(ASLEEP);
 
-    assert.deepEqual(calls, ['stopMotion', 'hideWork', 'once:true', 'anim:睡觉-开始', 'seq']);
+    assert.deepEqual(calls, ['stopMotion', 'hideWork', 'once:true', 'anim:sleep-start', 'seq']);
     assert.equal(sleep.sleeping(), true);
     assert.equal(sleep.phase(), 'start');
 
     assert.equal(sleep.consumeEnded(), true, 'start 播完归状态机处理，不回随机链');
-    assert.equal(anim(), '睡觉-循环');
+    assert.equal(anim(), 'sleep-loop');
     assert.equal(once(), false, '循环段必须无限播，否则 ended 会落回状态机');
     assert.equal(sleep.phase(), 'loop');
   });
@@ -78,13 +78,13 @@ describe('sleep-machine —— 进入与循环', () => {
     sleep.apply(ASLEEP);
     sleep.consumeEnded();
     // 顶替现场：余额事件直接换源（once=true），睡姿循环被顶掉，那段播完就会 ended。
-    hub.card.actions.setAnim('余额-钱袋如常');
+    hub.card.actions.setAnim('balance-purse-as-usual');
     hub.card.actions.setOnce(true);
     calls.length = 0;
 
     assert.equal(sleep.consumeEnded(), true, 'ended 归状态机处理，不回随机链');
 
-    assert.equal(anim(), '睡觉-循环', '应该重新点名循环段，而不是重播当前前台');
+    assert.equal(anim(), 'sleep-loop', '应该重新点名循环段，而不是重播当前前台');
     assert.equal(once(), false, '拉回循环段后要恢复无限播');
   });
 });
@@ -98,7 +98,7 @@ describe('sleep-machine —— 醒来', () => {
 
     sleep.apply(AWAKE);
 
-    assert.equal(anim(), '睡觉-起来');
+    assert.equal(anim(), 'sleep-wake-up');
     assert.equal(once(), true, '醒来过渡只播一次');
     assert.equal(sleep.phase(), 'end');
 
@@ -114,7 +114,7 @@ describe('sleep-machine —— 醒来', () => {
 
     sleep.apply(AWAKE);
 
-    assert.equal(anim(), '睡觉-开始', '没真的睡着过就不该播起来');
+    assert.equal(anim(), 'sleep-start', '没真的睡着过就不该播起来');
     assert.equal(sleep.sleeping(), false);
     assert.equal(sleep.consumeEnded(), false, '不在睡时 ended 交回调用方按常规处理');
     assert.equal(handedBack(), 0);

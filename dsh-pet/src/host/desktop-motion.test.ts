@@ -90,9 +90,9 @@ function makeMotionSprite(areas: Rect[] = [AREA]) {
     confineToScreen: false,
     physics: { ...physics.DEFAULT_PHYSICS, petCollision: false },
     others: {},
-    animations: { impacts: ['碰撞回应-眩晕扶额'] },
+    animations: { impacts: ['bump-dizzy-facepalm'] },
     sleeping: false,
-    anim: '待机呼吸休闲',
+    anim: 'idle-breathing',
     facing: 'left',
     front: 0,
     videoA: { style: { transformOrigin: '', transform: '' } },
@@ -134,7 +134,7 @@ describe('sprite/motion.js —— 多子步抛掷撞击动画与落地 Q 弹接�
       sprite.startThrow(minX + 2.5, 300, -2400, 0);
       frames.tick(16);
       assert.ok(sprite.pos.x > minX + 15, '首帧末应已反弹离墙');
-      assert.deepEqual(played, ['碰撞回应-眩晕扶额']);
+      assert.deepEqual(played, ['bump-dizzy-facepalm']);
       assert.deepEqual(squashes, []);
     } finally {
       frames.restore();
@@ -149,7 +149,7 @@ describe('sprite/motion.js —— 多子步抛掷撞击动画与落地 Q 弹接�
       sprite.startThrow(600, maxY - 2.5, 0, 2400);
       frames.tick(16);
       assert.ok(sprite.pos.y < maxY - 10, '首帧末应已弹离 maxY - 1 容差');
-      assert.deepEqual(played, ['碰撞回应-眩晕扶额']);
+      assert.deepEqual(played, ['bump-dizzy-facepalm']);
       assert.deepEqual(squashes, [physics.SQ_MAX_SQUASH]);
       assert.equal(sprite.videoA.style.transformOrigin, 'bottom');
 

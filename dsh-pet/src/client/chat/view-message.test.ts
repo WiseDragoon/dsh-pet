@@ -108,7 +108,7 @@ describe('roundNode —— 动作键', () => {
       toggleRound: () => {},
       playAction: (action: string) => played.push(action),
     };
-    const round = { ts: 5, assistant: { role: 'assistant', text: '好耶', ts: 5, action: '优雅女仆舞' } };
+    const round = { ts: 5, assistant: { role: 'assistant', text: '好耶', ts: 5, action: 'elegant-maid-dance' } };
     const tree = roundNode({ h, t: translate } as ChatPanelRuntime, state as never, round as never);
     return flatten(tree).find((node) => node.props.className === 'pet-chat-action');
   };
@@ -123,6 +123,6 @@ describe('roundNode —— 动作键', () => {
     const button = actionButton(en, played);
     assert.equal(button?.props['aria-label'], 'Play action: Elegant maid dance');
     (button?.props.onClick as (event: { stopPropagation: () => void }) => void)({ stopPropagation: () => {} });
-    assert.deepEqual(played, ['优雅女仆舞'], '点播必须用动作 id，不能用显示名');
+    assert.deepEqual(played, ['elegant-maid-dance'], '点播必须用动作 id，不能用显示名');
   });
 });

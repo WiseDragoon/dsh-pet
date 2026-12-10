@@ -27,18 +27,18 @@ OUT = ROOT / 'claude-code' / 'band' / 'frames'
 
 # Clip name -> the pet's clip. The first seven are the band's states; which of them loop is up to the band.
 CLIPS_BY_NAME = {
-    'idle': '待机呼吸休闲',
-    'thinking': '工作状态-思考冒泡',
-    'working': '工作状态-忙碌点按',
-    'result': '工作状态-清点归档',
-    'waiting': '工作状态-原地踱步张望',
-    'success': '工作状态-雀跃庆祝',
-    'error': '工作状态-垂头叹气冒汗',
-    'poke-0': '点击回应-开心跃动',
-    'poke-1': '点击回应-害羞惊讶',
-    'poke-2': '点击回应-傲娇生气',
-    'poke-3': '点击回应-挠痒咯咯笑',
-    'poke-4': '点击回应-元气挥手',
+    'idle': 'idle-breathing',
+    'thinking': 'work-thinking-bubbles',
+    'working': 'work-busy-tapping',
+    'result': 'work-sorting-and-filing',
+    'waiting': 'work-pacing-and-peeking',
+    'success': 'work-happy-dance',
+    'error': 'work-sighing-and-sweating',
+    'poke-0': 'click-happy-hop',
+    'poke-1': 'click-shy-surprise',
+    'poke-2': 'click-tsundere-pout',
+    'poke-3': 'click-ticklish-giggle',
+    'poke-4': 'click-cheerful-wave',
 }
 FPS = 8  # the band redraws a frame per tick; the clips are 24 fps
 SECONDS = 12  # longer than any clip

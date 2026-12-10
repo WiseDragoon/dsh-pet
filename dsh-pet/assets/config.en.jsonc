@@ -360,23 +360,23 @@
   //   main-config pets (main, etc.) look in main-animation\webm first, then in the packaged assets/webm.
   "animations": {
     // Idle animation pool (an array; it can hold several, drawn with equal probability)
-    "idle": ["待机呼吸休闲"],
+    "idle": ["idle-breathing"],
     // Turn animation pool (an array; every item must be an animation that "flips the facing direction when it ends", like looking around)
-    "turn": ["东张西望"],
+    "turn": ["look-around"],
     // Drag animation pool (an array; every item must be a "lifted into the air by an invisible hand" pose)
-    "drag": ["被鼠标拖拽悬空反馈"],
+    "drag": ["dangling-while-dragged"],
     // Click reaction pool (fires when the pet is clicked; 1 is drawn at random)
     "clicks": [
-      "点击回应-开心跃动",
-      "点击回应-害羞惊讶",
-      "点击回应-傲娇生气",
-      "点击回应-挠痒咯咯笑",
-      "点击回应-元气挥手"
+      "click-happy-hop",
+      "click-shy-surprise",
+      "click-tsundere-pout",
+      "click-ticklish-giggle",
+      "click-cheerful-wave"
     ],
     // Impact animation pool (optional): when a thrown pet hits a screen / window edge or collides with another pet, 1 is drawn at random and played once.
     // Absent or an empty array = no impact animation; the switch is physics.impactAnimEnabled.
     // An impact animation that's playing isn't interrupted by a new impact; it can fire again once it finishes.
-    "impacts": ["碰撞回应-眩晕扶额"],
+    "impacts": ["bump-dizzy-facepalm"],
     // Move animation pool: default holds the parameters every action uses; each item in actions can override some of them,
     // and fields it doesn't write come from default. minDist/maxDist = distance per trip (px) — measured against a "base pet width of 462px",
     //   scaled at runtime by actual size/462 (small pets take small steps and big pets big ones, to match the character's size);
@@ -384,9 +384,9 @@
     "moves": {
       "default": { "minDist": 60, "maxDist": 240, "margin": 20, "leadSec": 2, "tailSec": 2 },
       "actions": [
-        { "name": "螃蟹走路" },
-        { "name": "原地漂浮踏步", "params": { "minDist": 40, "maxDist": 120 } },
-        { "name": "原地左转奔跑", "params": { "minDist": 120, "maxDist": 320, "leadSec": 1.75, "tailSec": 4.8 } }
+        { "name": "crab-walk" },
+        { "name": "floating-steps", "params": { "minDist": 40, "maxDist": 120 } },
+        { "name": "turn-and-dash", "params": { "minDist": 120, "maxDist": 320, "leadSec": 1.75, "tailSec": 4.8 } }
       ]
     },
     // Random actions: category pools. weight is how often the category comes up; noMirror: true means "contains text that mirroring would flip,
@@ -394,29 +394,29 @@
     // the top-level weights in animationWeights (100 − idle − turn − move).
     "categories": [
       { "id": "小动作", "weight": 20, "actions": [
-        "悠闲哼歌", "超大伸懒腰", "原地敲击桌面互动", "原地重力下蹲压缩", "哈欠连天",
-        "原地小憩沉眠", "女仆屈膝礼仪", "被吓一跳", "小幅度原地360度旋转展示",
-        "偷吃零食被抓住", "用鲸鱼尾巴拍打地面", "打瞌睡被惊醒", "照镜子", "整体换装试色",
-        "轻快记录", "写代码", "摇扇纳凉", "晨间刷牙"
+        "humming-along", "big-stretch", "drumming-on-the-desk", "squat-squish", "endless-yawns",
+        "little-nap", "maid-curtsy", "startled", "little-twirl",
+        "caught-snacking", "whale-tail-slap", "jolted-awake", "mirror-check", "outfit-color-swap",
+        "quick-notes", "writing-code", "fanning-herself", "morning-toothbrushing"
       ] },
       { "id": "玩耍", "weight": 20, "actions": [
-        "原地专心玩魔方", "原地蹲下玩玩具汽车", "鲸鱼吐泡泡特效", "原地跳跃抓碎头顶物品",
-        "玩游戏气急败坏", "玩水枪", "小提琴演奏", "蓝鲸现世", "优雅女仆舞", "轻快摇摆舞",
-        "可爱宅舞", "吹气球", "动物环绕", "放风筝", "拆礼物", "变鸽子", "扑克魔术",
-        "抽陀螺", "吹笛子", "蝴蝶蜜蜂环绕头顶开花", "撸猫", "凭空生花", "骑木马",
-        "三球抛接", "踢毽子", "下五子棋", "荡秋千"
+        "solving-rubiks-cube", "toy-car-play", "whale-bubbles", "jump-and-grab",
+        "rage-gaming", "water-gun", "violin-solo", "blue-whale-appears", "elegant-maid-dance", "bouncy-sway-dance",
+        "cute-otaku-dance", "blowing-balloon", "animal-friends", "flying-kite", "opening-present", "dove-trick", "card-magic",
+        "spinning-top", "playing-flute", "butterflies-and-blossoms", "petting-cat", "flowers-from-thin-air", "rocking-horse",
+        "juggling-three-balls", "shuttlecock-kicks", "playing-gomoku", "on-the-swing"
       ] },
       { "id": "吃什么", "weight": 16, "actions": [
-        "吃白饭", "大口吃零食", "吃Token", "吃早餐", "吃午餐", "吃晚餐", "吃冰淇淋融化",
-        "吃大闸蟹", "吃糖葫芦", "吃长寿面", "吃西瓜", "涮火锅"
+        "free-rice", "snack-munching", "eating-tokens", "breakfast", "lunch", "dinner", "melting-ice-cream",
+        "hairy-crab-feast", "candied-hawthorns", "longevity-noodles", "watermelon", "hot-pot"
       ] },
       { "id": "时节", "weight": 14, "actions": [
-        "被落叶淹没", "中秋赏月吃月饼", "堆雪人", "放烟花", "吃粽子", "吃年糕", "吃青团",
-        "吃腊八粥", "吃重阳糕", "收红包", "写福字", "穿针乞巧", "舞狮头", "讨糖南瓜灯",
-        "插茱萸赏菊", "放河灯", "萌化小幽灵", "装点圣诞树", "放孔明灯", "吃汤圆", "吃饺子"
+        "buried-in-leaves", "mooncakes-under-the-moon", "building-snowman", "fireworks", "zongzi", "new-year-rice-cake", "green-rice-balls",
+        "laba-porridge", "double-ninth-cake", "red-envelope", "writing-fu", "qixi-needle-threading", "lion-dance", "trick-or-treat",
+        "dogwood-and-chrysanthemums", "river-lanterns", "cute-little-ghost", "decorating-the-tree", "sky-lanterns", "tangyuan", "dumplings"
       ] },
       { "id": "文字", "weight": 10, "noMirror": true, "actions": [
-        "是啊，吃什么", "深度思考碎碎念"
+        "yeah-what-to-eat", "deep-thinking-whisper"
       ] }
     ],
     // Event animations: not in the random chain (rollKind/pickNext never draw them); they're only fired explicitly by code.
@@ -429,18 +429,18 @@
     //   They match one to one the 6 animations in the desktop pet 10-second action prompt file under prompts/.
     "events": {
       "balance": [
-        "余额-钱袋满溢",   // 0 ≤ p < 20 (barely used)
-        "余额-金袋叮当",   // 20 ≤ p < 40
-        "余额-钱袋如常",   // 40 ≤ p < 60
-        "余额-数金皱眉",   // 60 ≤ p < 80
-        "余额-袋空如洗",   // 80 ≤ p < 100 (running low)
-        "余额-分文不剩"    // p === 100 (all used up, a tier of its own)
+        "balance-overflowing-purse",   // 0 ≤ p < 20 (barely used)
+        "balance-jingling-purse",   // 20 ≤ p < 40
+        "balance-purse-as-usual",   // 40 ≤ p < 60
+        "balance-frowning-at-coins",   // 60 ≤ p < 80
+        "balance-empty-purse",   // 80 ≤ p < 100 (running low)
+        "balance-not-a-penny-left"    // p === 100 (all used up, a tier of its own)
       ],
       // Whisper: when it's time, 1 is drawn at random (equal odds), matching the eventsRefreshSec.whisper period
       "whisper": [
-        "碎碎念-擦桌碎碎念",
-        "碎碎念-发呆碎碎念",
-        "碎碎念-对屏碎碎念"
+        "whisper-wiping-the-desk",
+        "whisper-spacing-out",
+        "whisper-to-the-screen"
       ],
       // Work status sync (when pets[].workStatusEnabled is on): index = state; never insert a new state in the middle
       // (new states may only be appended at the end, otherwise the meaning of the states in existing configs shifts):
@@ -451,12 +451,12 @@
       //   index 4 = success (turn/end completed: done)
       //   index 5 = error (turn/end error/max-tokens: failed / hit the limit)
       "workStatus": [
-        "工作状态-思考冒泡",      // index 0 thinking (turn/start: a turn begins)
-        "工作状态-忙碌点按",      // index 1 working (tool/call: a tool is called)
-        "工作状态-清点归档",      // index 2 result (tool/result: a tool finished and results are sorted)
-        "工作状态-原地踱步张望",  // index 3 waiting (approval/asked: waiting for approval)
-        "工作状态-雀跃庆祝",      // index 4 success (turn/end completed: done)
-        "工作状态-垂头叹气冒汗"   // index 5 error (turn/end error/max-tokens: failed / hit the limit)
+        "work-thinking-bubbles",      // index 0 thinking (turn/start: a turn begins)
+        "work-busy-tapping",      // index 1 working (tool/call: a tool is called)
+        "work-sorting-and-filing",      // index 2 result (tool/result: a tool finished and results are sorted)
+        "work-pacing-and-peeking",  // index 3 waiting (approval/asked: waiting for approval)
+        "work-happy-dance",      // index 4 success (turn/end completed: done)
+        "work-sighing-and-sweating"   // index 5 error (turn/end error/max-tokens: failed / hit the limit)
       ]
     },
     // Sleep animations (optional): the outer level is "sets" — each time it falls asleep one whole set is picked, and start → loop → end all come from that set,
@@ -466,15 +466,15 @@
     //   No sleep = this entry has no sleep feature: the right-click menu doesn't show "Sleep", and other animations are unaffected.
     "sleep": [
       {
-        "start": ["睡觉-开始"],
-        "loop": ["睡觉-循环"],
-        "end": ["睡觉-起来"]
+        "start": ["sleep-start"],
+        "loop": ["sleep-loop"],
+        "end": ["sleep-wake-up"]
       }
     ],
     // Animations for the built-in "Free rice" mini-game (optional): the key baifan is the game id, and the value is **exactly 5** animation names,
     //   matched by position: running to the bottom of the screen / running sideways while chasing the rice / waiting for food once in place / eating a bowl of rice / eating a rice ball.
     //   Names are asset file names (without the extension). Leave this out = this pet doesn't have the game.
-    "baifan": ["开心小跑", "侧身急躁跑", "期待开饭", "吃饭·碗饭", "吃饭团"]
+    "baifan": ["happy-trot", "impatient-dash", "waiting-for-food", "bowl-of-rice", "rice-ball"]
   },
 
   // ===================== Event periods (global default: set once in the user layer it applies to all pets; a kind file can override it at its top level) =====================

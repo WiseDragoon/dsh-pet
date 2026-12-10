@@ -240,8 +240,8 @@ describe('readAnim —— 点播动画叶子（名字或地址 + 回执编号）
   });
 
   test('老 host 不写 playbackId → undefined（按"无回执"处理，不是非法数据）', () => {
-    const hit = readAnim({ counter: 1, data: { name: '东张西望' } });
-    assert.equal(hit?.name, '东张西望');
+    const hit = readAnim({ counter: 1, data: { name: 'look-around' } });
+    assert.equal(hit?.name, 'look-around');
     assert.equal(hit?.playbackId, undefined);
   });
 
@@ -269,7 +269,7 @@ describe('readAnim —— 点播动画叶子（名字或地址 + 回执编号）
   });
 
   test('facing（POST /anim 的朝向参数）：合法值取到，name / url 两种形态都适用', () => {
-    assert.equal(readAnim({ counter: 1, data: { name: '东张西望', facing: 'right' } })?.facing, 'right');
+    assert.equal(readAnim({ counter: 1, data: { name: 'look-around', facing: 'right' } })?.facing, 'right');
     assert.equal(readAnim({ counter: 1, data: { url: 'https://x/y.webm', facing: 'left' } })?.facing, 'left');
   });
 

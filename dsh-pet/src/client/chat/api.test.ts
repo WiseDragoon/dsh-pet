@@ -122,9 +122,9 @@ describe('toChatMessages —— 图信息', () => {
 
   test('assistant 带动作名 → 记下 action，供喇叭右边的重播按钮用', () => {
     const list = toChatMessages({
-      messages: [{ role: 'assistant', content: '好耶', ts: 1, action: '优雅女仆舞' }],
+      messages: [{ role: 'assistant', content: '好耶', ts: 1, action: 'elegant-maid-dance' }],
     });
-    assert.equal(list[0]?.action, '优雅女仆舞');
+    assert.equal(list[0]?.action, 'elegant-maid-dance');
     assert.equal(list[0]?.meme, undefined);
   });
 
@@ -170,14 +170,16 @@ describe('playAction —— 重播动作走 /anim', () => {
   }
 
   test('POST /anim?pet=&surface=any，body 只带动作名', async () => {
-    const { calls, value } = await withFetch({ ok: true, playbackId: 'pb_1' }, () => playAction('main', '优雅女仆舞'));
+    const { calls, value } = await withFetch({ ok: true, playbackId: 'pb_1' }, () =>
+      playAction('main', 'elegant-maid-dance'),
+    );
     assert.deepEqual(
       calls.map((call) => call.url),
       // surface 是 /anim 的必填项：缺了它宿主直接 400，按钮会表现为「点了没反应」
       ['/dsh-pet-7340/anim?pet=main&surface=any'],
     );
     assert.equal(calls[0]?.method, 'POST');
-    assert.deepEqual(JSON.parse(String(calls[0]?.body)), { name: '优雅女仆舞' });
+    assert.deepEqual(JSON.parse(String(calls[0]?.body)), { name: 'elegant-maid-dance' });
     assert.equal(value, true);
   });
 
