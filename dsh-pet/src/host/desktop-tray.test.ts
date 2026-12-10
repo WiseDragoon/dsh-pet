@@ -14,6 +14,7 @@ interface TrayModule {
     start(): Promise<void>;
     refresh(): Promise<void>;
     exists(): boolean;
+    quit(): Promise<void>;
     destroy(): void;
   };
 }
@@ -169,6 +170,35 @@ describe('createTray —— 退出项的分支', () => {
       lastMenu(menus).some((item) => item.label === '退出'),
       false,
     );
+  });
+});
+
+describe('createTray —— 窗口被全部关掉时的退出（quit）', () => {
+  // 没有托盘（没 start）时也要能退：main.js 在 window-all-closed 里调它，那一刻托盘不在场。
+  test('bridge 且宿主允许：交给宿主停机，自己不退（否则被当成崩溃，关了又冒出来）', async () => {
+    const { tray, quits, requests } = harness({ isBridge: true, canQuit: true });
+    await tray.quit();
+    assert.deepEqual(quits, [], 'bridge 下不得自己退');
+    assert.ok(requests.includes('POST /dsh-pet-7340/quit'), '必须把退出请求交给宿主');
+  });
+
+  test('bridge 但宿主没有退出能力（DSH 内）：自己退，不发请求', async () => {
+    const { tray, quits, requests } = harness({ isBridge: true, canQuit: false });
+    await tray.quit();
+    assert.deepEqual(quits, ['app.quit']);
+    assert.equal(
+      requests.some((request) => request.startsWith('POST')),
+      false,
+    );
+  });
+
+  test('应用模式 / 手动流：自己退，不问宿主', async () => {
+    for (const options of [{ appMode: true, isBridge: true }, { isBridge: false }]) {
+      const { tray, quits, requests } = harness(options);
+      await tray.quit();
+      assert.deepEqual(quits, ['app.quit']);
+      assert.deepEqual(requests, []);
+    }
   });
 });
 

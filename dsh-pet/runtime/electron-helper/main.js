@@ -352,5 +352,7 @@ app.on('window-all-closed', () => {
   if (tray.exists()) return;
   // 应用模式：窗口是被重建钩子关掉的，不是用户要退出——留着进程等下一次重建
   if (process.env.DSH_PET_IN_PROCESS === '1') return;
-  app.quit();
+  // 窗口被全部关掉 = 用户要关掉桌宠。与托盘「退出」同一条路径：bridge 下自己 app.quit() 会被宿主当成崩溃
+  // 重启（关了又冒出来）；宿主有退出能力（独立模式）就交给它停机，没有（DSH 内）才自己退。
+  void tray.quit();
 });

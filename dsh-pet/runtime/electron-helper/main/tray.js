@@ -98,6 +98,24 @@ function createTray({
     }
   }
 
+  /**
+   * 退出整个桌宠：托盘「退出」与「窗口被全部关掉」共用这一条。
+   *
+   * isBridge 下本进程由宿主拉起，自己 app.quit() 会被当成崩溃按退避重启（#178：点了只是闪一下）。
+   * 宿主有退出能力（独立模式）就交给它停机，它会先停本进程再连自己一起退，所以这条请求不用等结果；
+   * 没有（DSH 内）就只能自己退，是否拉起由宿主决定。
+   * @param hostCanQuit - 宿主是否有退出能力（{@link canQuitSelf} 的结论；托盘菜单构建时已经问过）。
+   */
+  function quitWith(hostCanQuit) {
+    if (appMode || !isBridge || !hostCanQuit) {
+      app.quit();
+      return;
+    }
+    hostRequest('POST', petRoute + '/quit').catch((e) => {
+      console.error('[dsh-pet-desktop-helper] quit failed:', String(e && e.message ? e.message : e));
+    });
+  }
+
   /** 读系统里的登录项状态：系统是唯一真源，不另存配置文件。 */
   function isAutostartOn() {
     try {
@@ -149,16 +167,7 @@ function createTray({
     // 只给独立应用：bridge 下 helper 由宿主拉起，自己起来会被存活检查判死；
     // Linux 上 Electron 没有登录项实现，不自己写 .desktop。
     const canAutostart = appMode && !isBridge && (process.platform === 'win32' || process.platform === 'darwin');
-    const quitApp = () => {
-      if (!isBridge || appMode) {
-        app.quit();
-        return;
-      }
-      // 交给宿主停机：它会先停本进程再退，所以这条请求不用等结果
-      hostRequest('POST', petRoute + '/quit').catch((e) => {
-        console.error('[dsh-pet-desktop-helper] tray quit failed:', String(e && e.message ? e.message : e));
-      });
-    };
+    const quitApp = () => quitWith(canQuit);
     // 宠物勾选是「每只宠物显示在哪」，自启与退出是应用级动作：靠一条分隔线把两类分开，
     // 免得「开机自启」看起来像某只宠物的属性。
     const labels = text();
@@ -226,6 +235,8 @@ function createTray({
     start: startTray,
     refresh: refreshTray,
     exists: () => tray !== null,
+    /** 窗口被全部关掉时用：托盘不在场，现问宿主能不能退。 */
+    quit: async () => quitWith(await canQuitSelf()),
     destroy() {
       if (!tray) return;
       try {
