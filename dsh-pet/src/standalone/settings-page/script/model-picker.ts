@@ -51,9 +51,10 @@ async function fetchModelOptions(trigger) {
       cache: 'no-store',
       headers: { 'X-DSH-Pet-Token': TOKEN, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        protocol: protocolSelect ? protocolSelect.getValue() : 'openai-compatible',
+        service: currentService,
+        protocol: draftProtocol(),
         baseUrl: byId('baseUrl').value.trim(),
-        apiKey: byId('apiKey').value,
+        apiKey: needsKey(currentService) ? byId('apiKey').value : '',
       }),
     });
     if (response.status === 403) throw new Error(${jsText('request.tokenExpired')});

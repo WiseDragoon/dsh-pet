@@ -171,6 +171,10 @@ export const en: Record<Key, string> = {
   'ai.serviceLabel': 'Provider',
   'ai.serviceNote':
     'Picking one fills in the protocol and address; API keys and models are saved per provider, so switching never overwrites another one. Custom providers have no balance API.',
+  'ai.noteOllama':
+    'Uses Ollama on this machine through its OpenAI-compatible API; no key needed. Make sure Ollama is running, then use the arrow on the model field to pick a model you have pulled.',
+  'ai.noteClaudeCode':
+    'Uses the Claude Code you are already signed in to on this machine; no API key. Every reply counts against your Claude plan, and whispers fire on a timer, so haiku (the lightest) is the sensible default.',
   'ai.custom': 'Custom',
   'ai.protocolLabel': 'API protocol',
   'ai.protocolOpenai': 'OpenAI compatible',

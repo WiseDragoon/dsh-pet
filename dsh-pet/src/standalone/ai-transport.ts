@@ -10,6 +10,7 @@ import OpenAI from 'openai';
 import Anthropic from '@anthropic-ai/sdk';
 import { randomUUID } from 'node:crypto';
 import type { StandaloneAiSettings } from './ai-config.ts';
+import { ClaudeCliError, claudeCliTextStream } from './claude-cli.ts';
 import { BUILTIN_SERVICES, sameEndpoint } from './services.ts';
 
 /** fetch 的形状，便于测试替换。 */
@@ -95,7 +96,8 @@ export function isolatedFetch(settings: Readonly<StandaloneAiSettings>, fetcher:
         // 只有第一方 Opus 才启用服务端回退 beta，第三方端点不应收到这个头。
         headers.set('anthropic-beta', 'server-side-fallback-2026-07-01');
       }
-    } else headers.set('authorization', `Bearer ${settings.apiKey}`);
+    } else if (settings.apiKey) headers.set('authorization', `Bearer ${settings.apiKey}`);
+    // 本机 Ollama 这类不需要密钥的服务没有密钥可带：宁可不发鉴权头，也不发一个占位值。
     return fetcher(url, { method: 'POST', body: init?.body, headers, signal: init?.signal, redirect: 'error' });
   };
 }
@@ -115,9 +117,15 @@ export async function* sdkTextStream(
   signal: AbortSignal,
   fetcher: AiFetch,
 ): AsyncIterable<AiTransportEvent> {
+  // Claude Code 命令行不联网：没有端点、没有 SDK，也不经过 fetch。
+  if (settings.protocol === 'claude-code') {
+    yield* claudeCliTextStream(settings.model, request, signal);
+    return;
+  }
   // SDK 自带的重试与日志会绕过本层的边界控制，全部关掉。
   const shared = {
-    apiKey: settings.apiKey,
+    // SDK 构造时拒绝空密钥；没有密钥的服务用占位值过构造，真正发出去的头由 isolatedFetch 重建，不含它。
+    apiKey: settings.apiKey || 'no-key',
     baseURL: settings.baseUrl.replace(/\/+$/, ''),
     maxRetries: 0,
     timeout: settings.timeoutMs,
@@ -171,6 +179,7 @@ export async function* sdkTextStream(
 /** 判断是否为鉴权失败。 */
 export function isAuthenticationFailure(error: unknown): boolean {
   return (
+    (error instanceof ClaudeCliError && error.kind === 'auth') ||
     error instanceof OpenAI.AuthenticationError ||
     error instanceof OpenAI.PermissionDeniedError ||
     error instanceof Anthropic.AuthenticationError ||
@@ -179,5 +188,9 @@ export function isAuthenticationFailure(error: unknown): boolean {
 }
 /** 判断是否为限流失败。 */
 export function isRateLimitFailure(error: unknown): boolean {
-  return error instanceof OpenAI.RateLimitError || error instanceof Anthropic.RateLimitError;
+  return (
+    (error instanceof ClaudeCliError && error.kind === 'rate-limit') ||
+    error instanceof OpenAI.RateLimitError ||
+    error instanceof Anthropic.RateLimitError
+  );
 }

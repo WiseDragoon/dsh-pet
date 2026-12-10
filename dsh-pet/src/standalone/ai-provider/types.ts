@@ -15,6 +15,8 @@ export type AiStore = ReturnType<typeof createAiConfig>;
 
 /** 「测试连接」的输入：任一项缺省则沿用当前设置。 */
 export interface TestConnectionInput {
+  /** 表单当前选的服务商；缺省沿用已保存的那家。 */
+  service?: string;
   protocol?: string;
   baseUrl?: string;
   model?: string;
@@ -30,6 +32,8 @@ export interface TestConnectionResult {
 
 /** 「拉取模型」的输入：任一项缺省则沿用当前设置；空字符串视为未填。 */
 export interface ModelDiscoveryInput {
+  /** 表单当前选的服务商；缺省沿用已保存的那家。 */
+  service?: string;
   protocol?: string;
   baseUrl?: string;
   apiKey?: string;

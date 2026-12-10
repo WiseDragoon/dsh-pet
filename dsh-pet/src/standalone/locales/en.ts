@@ -42,6 +42,9 @@ export const en: Record<Key, string> = {
     'API path or model not found (HTTP 404): check the API address (usually ending in /v1) and the model name',
   'test.unreachable': 'Cannot reach the server: check the address and port, and that the server is running',
   'test.failed': 'Connection failed: {error}',
+  'test.cliMissing':
+    'The claude command was not found: install Claude Code, or set DSH_PET_CLAUDE_BIN to the full path of the claude executable',
+  'test.cliAuth': 'Claude Code is not signed in: run `claude` in a terminal and sign in, then test again',
   'test.refused': 'The model refused to answer the test request',
   'test.ok': 'Connected! The model responded normally.',
   'test.okEmpty': 'Connected! The API responded successfully.',

@@ -16,6 +16,11 @@ const AI_BALANCE_URL = '/standalone-ai/balance';
 
 /** 自定义服务商的固定 id：它没有余额接口。 */
 const CUSTOM_SERVICE_ID = 'custom';
+/** 命令行协议的固定标识：这家不联网，没有协议、地址与密钥可填。 */
+const CLI_PROTOCOL = 'claude-code';
+/** 个别服务商选中后要换掉的说明；其余沿用默认那句。 */
+const SERVICE_NOTES = { ollama: ${jsText('ai.noteOllama')}, 'claude-code': ${jsText('ai.noteClaudeCode')} };
+const DEFAULT_SERVICE_NOTE = ${jsText('ai.serviceNote')};
 
 /** 服务商目录：首帧只放自定义，读到设置后整份替换成后端下发的目录。 */
 let serviceCatalog = [{ id: CUSTOM_SERVICE_ID, label: ${jsText('ai.custom')}, keyName: 'CUSTOM_API_KEY', protocol: 'openai-compatible' }];
@@ -60,6 +65,22 @@ function profileOf(id) {
   return { protocol: 'openai-compatible', baseUrl: '', model: '' };
 }
 
+/** 该服务商走命令行协议：协议与地址不可填。 */
+function usesCli(id) {
+  return serviceInfo(id).protocol === CLI_PROTOCOL;
+}
+
+/** 该服务商要不要密钥：名录里没有键名的（本机 Ollama、Claude Code）不要。 */
+function needsKey(id) {
+  return serviceInfo(id).keyName !== undefined;
+}
+
+/** 表单里实际要提交的协议：命令行服务固定，其余读下拉。 */
+function draftProtocol() {
+  if (usesCli(currentService)) return CLI_PROTOCOL;
+  return protocolSelect ? protocolSelect.getValue() : 'openai-compatible';
+}
+
 /** 该服务商是否已保存过密钥。 */
 function hasSavedKey(id) {
   return savedKeys.indexOf(serviceInfo(id).keyName) >= 0;
@@ -68,13 +89,19 @@ function hasSavedKey(id) {
 /** 把该服务商的协议、地址、模型填进表单。 */
 function applyProfile(id) {
   const profile = profileOf(id);
-  if (protocolSelect) protocolSelect.setValue(String(profile.protocol || 'openai-compatible'));
+  // 命令行协议不在协议下拉里，下拉保持原样即可（那一栏本来就是隐藏的）。
+  if (protocolSelect && profile.protocol !== CLI_PROTOCOL) protocolSelect.setValue(String(profile.protocol || 'openai-compatible'));
   byId('baseUrl').value = typeof profile.baseUrl === 'string' ? profile.baseUrl : '';
   byId('model').value = typeof profile.model === 'string' ? profile.model : '';
 }
 
 /** 把当前服务商的状态画进密钥框与余额按钮。 */
 function paintServiceState() {
+  // 协议、地址、密钥三栏只在该服务商用得上时显示。
+  byId('protocol-field').hidden = usesCli(currentService);
+  byId('baseurl-field').hidden = usesCli(currentService);
+  byId('key-field').hidden = !needsKey(currentService);
+  byId('service-note').textContent = SERVICE_NOTES[currentService] || DEFAULT_SERVICE_NOTE;
   byId('key-label').textContent = fmt(${jsText('ai.keyLabelOf')}, { service: serviceInfo(currentService).label });
   const saved = hasSavedKey(currentService);
   byId('key-state').textContent = saved ? ${jsText('ai.keySaved')} : ${jsText('ai.keyUnset')};
@@ -82,9 +109,9 @@ function paintServiceState() {
   // 密钥框永远清空：留空表示保留该服务已保存的那把。
   byId('apiKey').value = '';
   byId('apiKey').disabled = false;
-  // 自定义服务商没有余额接口；内置服务用的就是它自己那把密钥。
+  // 自定义服务商没有余额接口，没有密钥的服务（Ollama、Claude Code）也查不了；内置服务用的就是它自己那把密钥。
   const balance = byId('balance-btn');
-  if (balance) balance.disabled = currentService === CUSTOM_SERVICE_ID;
+  if (balance) balance.disabled = currentService === CUSTOM_SERVICE_ID || !needsKey(currentService);
 }
 
 /** 用读到的设置整份刷新面板。 */
@@ -182,7 +209,7 @@ function wireBalanceQuery() {
       result.dataset.error = 'true';
       result.textContent = '✗ ' + (error && error.message ? error.message : String(error));
     } finally {
-      button.disabled = currentService === CUSTOM_SERVICE_ID;
+      button.disabled = currentService === CUSTOM_SERVICE_ID || !needsKey(currentService);
     }
   });
 }
@@ -232,10 +259,11 @@ function wireTest(testBtn, testResult) {
     testResult.className = 'status';
     testResult.textContent = ${jsText('ai.testing')};
     const input = {
-      protocol: protocolSelect ? protocolSelect.getValue() : 'openai-compatible',
+      service: currentService,
+      protocol: draftProtocol(),
       baseUrl: byId('baseUrl').value.trim(),
       model: byId('model').value.trim(),
-      apiKey: byId('apiKey').value.trim(),
+      apiKey: needsKey(currentService) ? byId('apiKey').value.trim() : '',
     };
     try {
       const response = await fetch(AI_TEST_URL, {
@@ -275,10 +303,10 @@ function wireSave(form, save, status) {
     // 只提交当前服务商这一栏：别家的密钥与 profile 原样留在配置里。
     const keys = {};
     const typed = byId('apiKey').value;
-    if (typed) keys[serviceInfo(currentService).keyName] = typed;
+    if (typed && needsKey(currentService)) keys[serviceInfo(currentService).keyName] = typed;
     const profiles = {};
     profiles[currentService] = {
-      protocol: protocolSelect ? protocolSelect.getValue() : 'openai-compatible',
+      protocol: draftProtocol(),
       baseUrl: byId('baseUrl').value.trim(),
       model: byId('model').value.trim(),
     };

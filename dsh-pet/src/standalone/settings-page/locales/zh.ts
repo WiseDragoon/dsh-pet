@@ -152,6 +152,10 @@ export const zh = {
   'ai.serviceLabel': '服务商',
   'ai.serviceNote':
     '选定后自动填好协议与地址，密钥和模型按服务分开保存，换服务不会互相覆盖。自定义服务商没有余额接口。',
+  'ai.noteOllama':
+    '用本机的 Ollama（OpenAI 兼容接口），不需要密钥。先确认 Ollama 正在运行，再点模型框右侧的箭头选一个已下载的模型。',
+  'ai.noteClaudeCode':
+    '借用这台机器上已登录的 Claude Code，不需要 API 密钥；每次回复都会消耗你的 Claude 订阅额度，碎碎念按计时器触发，建议用最轻的 haiku。',
   'ai.custom': '自定义',
   'ai.protocolLabel': '接口协议',
   'ai.protocolOpenai': 'OpenAI 兼容',

@@ -38,6 +38,9 @@ export const zh = {
   'test.notFound': '接口路径或模型不存在 (HTTP 404)：请检查接口地址（通常以 /v1 结尾）与模型名称',
   'test.unreachable': '无法连接到目标服务器：请检查地址与端口是否正确、服务器是否正在运行',
   'test.failed': '连接失败：{error}',
+  'test.cliMissing':
+    '找不到 claude 命令：请先安装 Claude Code，或用环境变量 DSH_PET_CLAUDE_BIN 指向 claude 可执行文件的完整路径',
+  'test.cliAuth': 'Claude Code 尚未登录：请在终端运行 `claude` 登录后再测试',
   'test.refused': '模型拒绝回答该测试请求',
   'test.ok': '连接成功！模型响应正常。',
   'test.okEmpty': '连接成功！接口已成功响应。',

@@ -128,7 +128,7 @@ test('设置视图带服务商目录；切换服务商回填该家 profile，余
       const catalog = (ai.getSettings() as unknown as { services: Array<{ id: string }> }).services;
       assert.deepEqual(
         catalog.map((entry) => entry.id),
-        ['custom', 'deepseek-official', 'opencode-go', 'commandcode'],
+        ['custom', 'deepseek-official', 'opencode-go', 'commandcode', 'ollama', 'claude-code'],
         '前端靠这份目录渲染下拉，不能漏项',
       );
       assert.equal(ai.balanceAuth().provider, 'custom', '默认是自定义，余额在名录外');
@@ -443,9 +443,23 @@ test('服务商显示名与连接测试的缺项提示随宠物语言：缺省�
       async (ai) => {
         const labels = () =>
           (ai.getSettings() as unknown as { services: Array<{ label: string }> }).services.map((entry) => entry.label);
-        assert.deepEqual(labels(), ['自定义', 'DeepSeek 官方', 'opencode Go', 'commandcode']);
+        assert.deepEqual(labels(), [
+          '自定义',
+          'DeepSeek 官方',
+          'opencode Go',
+          'commandcode',
+          'Ollama（本机）',
+          'Claude（Claude Code）',
+        ]);
         setPetLang('en');
-        assert.deepEqual(labels(), ['Custom', 'DeepSeek (official)', 'opencode Go', 'commandcode']);
+        assert.deepEqual(labels(), [
+          'Custom',
+          'DeepSeek (official)',
+          'opencode Go',
+          'commandcode',
+          'Ollama (local)',
+          'Claude (via Claude Code)',
+        ]);
         assert.deepEqual(await ai.testConnection({ baseUrl: '', model: 'm', apiKey: 'k' }), {
           ok: false,
           message: 'Enter the API address (Base URL) first',

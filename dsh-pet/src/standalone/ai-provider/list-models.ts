@@ -3,6 +3,8 @@ import type { StandaloneAiSettings } from '../ai-config.ts';
 import type { AiFetch } from '../ai-transport.ts';
 import { serviceHeaders } from '../ai-transport.ts';
 import { t, type Key } from '../locales/index.ts';
+import { builtinService, serviceNeeds } from '../services.ts';
+import { resolveDraft } from './draft.ts';
 import type { DiscoveredModel, ModelDiscoveryInput, ModelDiscoveryResult } from './types.ts';
 
 /** 发现请求的封顶时长：比正式通道短，用户在设置页等着看结果。 */
@@ -66,7 +68,8 @@ function authHeaders(protocol: string, apiKey: string, base: string): Record<str
   if (protocol === 'anthropic') {
     return { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', accept: 'application/json', ...session };
   }
-  return { authorization: `Bearer ${apiKey}`, accept: 'application/json', ...session };
+  // 不需要密钥的服务（本机 Ollama）不发鉴权头。
+  return { ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}), accept: 'application/json', ...session };
 }
 
 /** 把数组或「键 → 条目」映射统一成数组，两者都是兼容网关的常见写法。 */
@@ -152,12 +155,13 @@ export async function discoverModels(
   current: StandaloneAiSettings,
   input: ModelDiscoveryInput,
 ): Promise<ModelDiscoveryResult> {
-  const protocol =
-    input.protocol === 'anthropic' || input.protocol === 'openai-compatible' ? input.protocol : current.protocol;
-  const rawBase = (input.baseUrl !== undefined ? input.baseUrl : current.baseUrl).trim();
-  const apiKey = (input.apiKey !== undefined && input.apiKey !== '' ? input.apiKey : current.apiKey).trim();
+  const { service, protocol, baseUrl: rawBase, apiKey } = resolveDraft(current, input);
+  // 固定清单的服务（Claude Code）没有可问的端点：直接给出名录里的那份。
+  const fixed = builtinService(service)?.fixedModels;
+  if (fixed) return { ok: true, models: fixed.map((id) => ({ id, name: id })) };
+  const needs = serviceNeeds(service, protocol);
   if (rawBase === '') return failure('input', 'ai.needBaseUrl');
-  if (apiKey === '') return failure('input', 'ai.needKey');
+  if (needs.key && apiKey === '') return failure('input', 'ai.needKey');
   const base = parseEndpoint(rawBase);
   if (base === undefined) return failure('input', 'ai.badEndpoint');
 

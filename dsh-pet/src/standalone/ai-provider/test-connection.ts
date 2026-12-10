@@ -7,7 +7,10 @@
  */
 import { DEFAULT_AI_SETTINGS, type StandaloneAiSettings } from '../ai-config.ts';
 import { isAuthenticationFailure, isRateLimitFailure, sdkTextStream, type AiFetch } from '../ai-transport.ts';
+import { ClaudeCliError } from '../claude-cli.ts';
 import { t } from '../locales/index.ts';
+import { missingSetting } from '../services.ts';
+import { resolveDraft } from './draft.ts';
 import type { TestConnectionInput, TestConnectionResult } from './types.ts';
 
 /** 探测请求的封顶时长：与正式通道的设置超时无关，固定 15 秒。 */
@@ -15,17 +18,14 @@ const PROBE_TIMEOUT_MS = 15_000;
 /** 收到这么多字符就认为连通，不再等模型把话说完。 */
 const PROBE_MAX_CHARS = 40;
 
-/** 三项必填的提示文案；都填了返回 null。 */
-function missingField(baseUrl: string, model: string, apiKey: string): string | null {
-  if (!baseUrl) return t('ai.needBaseUrl');
-  if (!model) return t('ai.needModel');
-  if (!apiKey) return t('ai.needKey');
-  return null;
-}
+/** 缺哪一项就给哪一句提示。 */
+const MISSING_MESSAGES = { baseUrl: 'ai.needBaseUrl', model: 'ai.needModel', key: 'ai.needKey' } as const;
 
 /** 把探测失败翻成可操作的一句话；原始 message 只在兜底分支透出。 */
 function describeFailure(error: unknown, controller: AbortController): string {
   if (controller.signal.aborted) return t('test.timeout');
+  if (error instanceof ClaudeCliError && error.kind === 'missing') return t('test.cliMissing');
+  if (error instanceof ClaudeCliError && error.kind === 'auth') return t('test.cliAuth');
   if (isAuthenticationFailure(error)) return t('ai.authFailed');
   if (isRateLimitFailure(error)) return t('test.rateLimit');
   const raw = error instanceof Error ? error.message : String(error);
@@ -46,19 +46,13 @@ export async function testAiConnection(
   current: StandaloneAiSettings,
   input: TestConnectionInput,
 ): Promise<TestConnectionResult> {
-  const protocol = input.protocol === 'anthropic' ? 'anthropic' : (input.protocol ?? current.protocol);
-  const baseUrl = (input.baseUrl !== undefined ? input.baseUrl : current.baseUrl).trim();
-  const model = (input.model !== undefined ? input.model : current.model).trim();
-  const apiKey = (input.apiKey !== undefined && input.apiKey !== '' ? input.apiKey : current.apiKey).trim();
-  const missing = missingField(baseUrl, model, apiKey);
-  if (missing !== null) return { ok: false, message: missing };
+  const draft = resolveDraft(current, input);
+  const missing = missingSetting(draft);
+  if (missing !== undefined) return { ok: false, message: t(MISSING_MESSAGES[missing]) };
 
   const settings: StandaloneAiSettings = {
     ...DEFAULT_AI_SETTINGS,
-    protocol: protocol as 'openai-compatible' | 'anthropic',
-    baseUrl,
-    model,
-    apiKey,
+    ...draft,
     maxTokens: 32,
     timeoutMs: PROBE_TIMEOUT_MS,
   };

@@ -104,7 +104,7 @@ const EMPTY_KEYS: Readonly<KeyMap> = Object.freeze({
 function builtinProfiles(): ProfileMap {
   const profiles = { [CUSTOM_SERVICE]: { protocol: 'openai-compatible', baseUrl: '', model: '' } } as ProfileMap;
   for (const def of BUILTIN_SERVICES) {
-    profiles[def.id] = { protocol: def.protocol, baseUrl: def.baseUrl, model: '' };
+    profiles[def.id] = { protocol: def.protocol, baseUrl: def.baseUrl, model: def.defaultModel ?? '' };
   }
   return profiles;
 }
@@ -124,9 +124,11 @@ const DEFAULT_STORED: Readonly<StoredAiSettings> = Object.freeze({
 
 /** 由落盘字段派生出当前服务商的密钥、协议、地址与模型。 */
 function derive(stored: StoredAiSettings): StandaloneAiSettings {
+  const keyName = serviceKeyName(stored.service);
   return {
     ...stored,
-    apiKey: stored.keys[serviceKeyName(stored.service)],
+    // 不需要密钥的服务（本机 Ollama、Claude Code 命令行）恒为空串，绝不借用别家的那一栏。
+    apiKey: keyName ? stored.keys[keyName] : '',
     ...stored.profiles[stored.service],
   };
 }
@@ -166,10 +168,13 @@ const secret = z
   .max(4096)
   .refine((s) => !containsControlChar(s) && !/\s/.test(s));
 
+/** 服务商 id 的取值：与名录同步，名录多一家这里必须跟着加（有测试守着）。 */
+const serviceEnum = z.enum(['custom', 'deepseek-official', 'opencode-go', 'commandcode', 'ollama', 'claude-code']);
+
 /** 一个服务商 profile 的字段契约。 */
 const profileSchema = z
   .object({
-    protocol: z.enum(['openai-compatible', 'anthropic']),
+    protocol: z.enum(['openai-compatible', 'anthropic', 'claude-code']),
     baseUrl: z.string().max(2048).refine(safeEndpoint),
     model: z
       .string()
@@ -188,20 +193,22 @@ const keysSchema = z
   })
   .strict();
 
-/** profile 表：四家各一份，未知键名一律拒绝。 */
+/** profile 表：每家各一份，未知键名一律拒绝。 */
 const profilesSchema = z
   .object({
     custom: profileSchema,
     'deepseek-official': profileSchema,
     'opencode-go': profileSchema,
     commandcode: profileSchema,
+    ollama: profileSchema,
+    'claude-code': profileSchema,
   })
   .strict();
 
 /** 落盘内容的完整校验。 */
 const persistedSchema = z
   .object({
-    service: z.enum(['custom', 'deepseek-official', 'opencode-go', 'commandcode']),
+    service: serviceEnum,
     keys: keysSchema,
     profiles: profilesSchema,
     maxTokens: z.number().int().min(128).max(4096),
@@ -211,12 +218,19 @@ const persistedSchema = z
     whisperIntervalSec: z.number().int().min(60).max(86400),
     enabled: z.boolean(),
   })
-  .strict();
+  .strict()
+  // 命令行协议只属于 Claude Code 这一家：别家带上它会绕过地址与密钥的必填检查。
+  // 约束放在整份落盘校验上而不是 profilesSchema：补丁校验要对它 partial()，带检查的对象不能再 partial。
+  .refine((stored) =>
+    Object.entries(stored.profiles).every(
+      ([id, profile]) => (profile.protocol === 'claude-code') === (id === 'claude-code'),
+    ),
+  );
 
 /** 设置页提交的补丁校验：全部字段可选，密钥与 profile 可以只提交其中一栏。 */
 const patchSchema = z
   .object({
-    service: z.enum(['custom', 'deepseek-official', 'opencode-go', 'commandcode']).optional(),
+    service: serviceEnum.optional(),
     keys: keysSchema.partial().optional(),
     profiles: profilesSchema.partial().optional(),
     maxTokens: z.number().int().min(128).max(4096).optional(),
@@ -271,7 +285,8 @@ export function migrateLegacySettings(input: unknown): unknown {
   delete next.protocol;
   delete next.baseUrl;
   next.service = service;
-  next.keys = { ...EMPTY_KEYS, [serviceKeyName(service)]: apiKey };
+  const keyName = serviceKeyName(service);
+  next.keys = { ...EMPTY_KEYS, ...(keyName ? { [keyName]: apiKey } : {}) };
   next.profiles = profiles;
   return next;
 }
@@ -300,7 +315,8 @@ export function validateSettings(input: unknown, previous: Readonly<StandaloneAi
     // 空串表示「这次没填」，保留原值；只有 clearKey 才真正清空当前服务那一栏。
     const keys: KeyMap = { ...previous.keys };
     for (const name of written) keys[name] = keyPatch![name]!;
-    if (clearKey) keys[serviceKeyName(service)] = '';
+    const keyName = serviceKeyName(service);
+    if (clearKey && keyName) keys[keyName] = '';
 
     // 一家的 profile 整体替换，没提交的几家原样保留。
     const profiles: ProfileMap = { ...previous.profiles, ...(patch.profiles ?? {}) };
@@ -375,13 +391,15 @@ export function createAiConfig(home: string): AiConfigStore {
     // 旧配置文件没有后加的字段，先迁移旧形状、再铺默认值；否则升级后 strict 校验会拒绝整个文件。
     if (loaded !== undefined) {
       const migrated = migrateLegacySettings(loaded);
+      const stored = isRecord(migrated) ? migrated : {};
       settings = Object.freeze(
         validateSettings(
           persistedSchema.parse({
             ...DEFAULT_STORED,
-            keys: { ...EMPTY_KEYS },
-            profiles: builtinProfiles(),
-            ...(isRecord(migrated) ? migrated : {}),
+            ...stored,
+            // 后加的服务商在旧文件里没有这一栏：逐栏铺名录初值，否则 strict 校验会拒绝整个文件。
+            keys: { ...EMPTY_KEYS, ...(isRecord(stored.keys) ? stored.keys : {}) },
+            profiles: { ...builtinProfiles(), ...(isRecord(stored.profiles) ? stored.profiles : {}) },
           }),
           DEFAULT_AI_SETTINGS,
         ),

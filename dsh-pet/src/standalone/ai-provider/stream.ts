@@ -7,6 +7,7 @@
  * @module dsh-pet/src/standalone/ai-provider/stream
  */
 import { isAuthenticationFailure, isRateLimitFailure, sdkTextStream, type AiTransportEvent } from '../ai-transport.ts';
+import { ClaudeCliError } from '../claude-cli.ts';
 import { MAX_EVENTS, MAX_OUTPUT_CHARS } from './limits.ts';
 import { abortable, parseRequest } from './request.ts';
 import type { AiRuntime } from './types.ts';
@@ -34,6 +35,11 @@ function normalizeFailure(runtime: AiRuntime, controller: AbortController, error
     return new Error('Standalone AI provider rate limit reached. Please wait.', { cause: error });
   }
   if (error instanceof Error && OWN_MESSAGES.includes(error.message)) return error;
+  // 命令行错误的 message 全是固定说明（原始输出只在 cause 里），可以直接给调用方看。
+  if (error instanceof ClaudeCliError) {
+    runtime.logger.warn(`Claude Code request failed (${error.kind}).`);
+    return new Error(error.message, { cause: error });
+  }
   runtime.logger.warn('Standalone AI request failed.');
   return new Error('Standalone AI request failed. Check the endpoint and model settings.', { cause: error });
 }

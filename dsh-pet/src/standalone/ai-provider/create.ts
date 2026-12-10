@@ -8,7 +8,14 @@
 import { type StandaloneLogger } from '../context.ts';
 import { createAiConfig, type StandaloneAiSettings, type StandaloneAiPublicSettings } from '../ai-config.ts';
 import { t } from '../locales/index.ts';
-import { BUILTIN_SERVICES, CUSTOM_SERVICE, builtinService, sameEndpoint, serviceLabel } from '../services.ts';
+import {
+  BUILTIN_SERVICES,
+  CUSTOM_SERVICE,
+  builtinService,
+  missingSetting,
+  sameEndpoint,
+  serviceLabel,
+} from '../services.ts';
 import type {
   AiRuntime,
   AiStore,
@@ -115,14 +122,8 @@ export function createStandaloneAi(
     saving: false,
     active: undefined,
     ready(): boolean {
-      return (
-        !runtime.disposed &&
-        !runtime.paused &&
-        !runtime.saving &&
-        !!store.current().model &&
-        !!store.current().baseUrl &&
-        !!store.current().apiKey
-      );
+      // 该填的项由服务商决定（Ollama 不要密钥、Claude Code 既不要密钥也不要地址），不在这里各写一份。
+      return !runtime.disposed && !runtime.paused && !runtime.saving && missingSetting(store.current()) === undefined;
     },
   };
   const modelOf = (): string => store.current().model;

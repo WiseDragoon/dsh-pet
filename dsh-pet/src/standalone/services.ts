@@ -8,16 +8,22 @@
  */
 import { getPetLang, pickLang, type PetLang } from '../shared/lang.ts';
 
-/** 对话协议：与 ai-transport 的两条分支一一对应。 */
-export type AiProtocol = 'openai-compatible' | 'anthropic';
+/**
+ * 对话协议：与 ai-transport 的三条分支一一对应。
+ * `claude-code` 不走网络：交给本机已登录的 Claude Code 命令行，没有地址也没有密钥。
+ */
+export type AiProtocol = 'openai-compatible' | 'anthropic' | 'claude-code';
+
+/** Claude Code 命令行这条协议的固定标识。 */
+export const CLAUDE_CODE_PROTOCOL = 'claude-code' as const;
 
 /** 自定义服务商：用户自填地址，恒为下拉第一项，也是旧配置的落点。 */
 export const CUSTOM_SERVICE = 'custom' as const;
 
 /** 内置服务商 id。 */
-export type BuiltinServiceId = 'deepseek-official' | 'opencode-go' | 'commandcode';
+export type BuiltinServiceId = 'deepseek-official' | 'opencode-go' | 'commandcode' | 'ollama' | 'claude-code';
 
-/** 服务商 id：自定义或三家内置之一。 */
+/** 服务商 id：自定义或内置之一。 */
 export type ServiceId = typeof CUSTOM_SERVICE | BuiltinServiceId;
 
 /**
@@ -43,11 +49,15 @@ export interface ServiceDef {
   readonly id: BuiltinServiceId;
   /** 显示名，按宠物语言各一份；取用走 {@link serviceLabel}。 */
   readonly label: Readonly<Record<PetLang, string>>;
-  /** 该家的凭据键名。 */
-  readonly keyName: KeyName;
+  /** 该家的凭据键名；缺省表示不需要密钥（本机 Ollama、Claude Code 命令行）。 */
+  readonly keyName?: KeyName;
+  /** 第一次选到这家时预填的模型；缺省留空由用户选。 */
+  readonly defaultModel?: string;
+  /** 这家只接受这份固定清单里的模型，拉取模型时不发网络请求。 */
+  readonly fixedModels?: readonly string[];
   /** 对话协议。 */
   readonly protocol: AiProtocol;
-  /** 对话基础地址（客户端在其后拼 /chat/completions 或 /v1/messages）。 */
+  /** 对话基础地址（客户端在其后拼 /chat/completions 或 /v1/messages）；命令行协议为空串。 */
   readonly baseUrl: string;
   /** 模型清单地址；缺省由 baseUrl 推导。 */
   readonly modelsUrl?: string;
@@ -85,6 +95,23 @@ export const BUILTIN_SERVICES: readonly ServiceDef[] = [
     protocol: 'openai-compatible',
     baseUrl: 'https://api.commandcode.ai/provider/v1',
   },
+  {
+    // 本机 Ollama：自带 OpenAI 兼容入口，不需要密钥；模型清单由 /v1/models 给出。
+    id: 'ollama',
+    label: { zh: 'Ollama（本机）', en: 'Ollama (local)' },
+    protocol: 'openai-compatible',
+    baseUrl: 'http://127.0.0.1:11434/v1',
+  },
+  {
+    // 借用本机已登录的 Claude Code：不需要 API 密钥，用量计入 Claude 订阅。
+    id: 'claude-code',
+    label: { zh: 'Claude（Claude Code）', en: 'Claude (via Claude Code)' },
+    protocol: CLAUDE_CODE_PROTOCOL,
+    baseUrl: '',
+    // 碎碎念按计时器触发，默认用最轻的一档，省订阅额度。
+    defaultModel: 'haiku',
+    fixedModels: ['haiku', 'sonnet', 'opus'],
+  },
 ];
 
 /** 全部服务商 id，自定义在前。 */
@@ -111,10 +138,69 @@ export function isBuiltinService(id: string): id is BuiltinServiceId {
 /**
  * 取服务商对应的凭据键名。
  * @param service - 服务商 id。
- * @returns 内置服务的键名；自定义与未知值一律落到 CUSTOM_API_KEY。
+ * @returns 内置服务的键名；自定义与未知值一律落到 CUSTOM_API_KEY；不需要密钥的内置服务返回 undefined。
  */
-export function serviceKeyName(service: string): KeyName {
-  return builtinService(service)?.keyName ?? 'CUSTOM_API_KEY';
+export function serviceKeyName(service: string): KeyName | undefined {
+  const def = builtinService(service);
+  return def ? def.keyName : 'CUSTOM_API_KEY';
+}
+
+/**
+ * 判断是否已知的服务商 id（自定义或内置）。
+ * @param id - 待判定的值。
+ * @returns 已知时为 true。
+ */
+export function isServiceId(id: unknown): id is ServiceId {
+  return typeof id === 'string' && (SERVICE_IDS as readonly string[]).includes(id);
+}
+
+/**
+ * 决定一次请求实际用的协议：命令行协议只属于 Claude Code，其余服务只在两条网络协议里选。
+ * @param service - 服务商 id。
+ * @param requested - 草稿里选的协议，可缺省。
+ * @param fallback - 缺省或不认识时的回落值。
+ * @returns 该服务商能用的协议。
+ */
+export function resolveProtocol(service: string, requested: string | undefined, fallback: AiProtocol): AiProtocol {
+  if (service === 'claude-code') return CLAUDE_CODE_PROTOCOL;
+  return (requested ?? fallback) === 'anthropic' ? 'anthropic' : 'openai-compatible';
+}
+
+/** 一次请求要发出去，设置里必须填好的项。 */
+export interface ServiceNeeds {
+  /** 需要对话地址；命令行协议不联网，所以不需要。 */
+  readonly baseUrl: boolean;
+  /** 需要密钥；本机 Ollama 与命令行协议不需要。 */
+  readonly key: boolean;
+}
+
+/**
+ * 一个服务商要求填哪些项：就绪判定、连接测试与拉取模型共用，避免三处各写一份。
+ * @param service - 服务商 id。
+ * @param protocol - 当前协议。
+ * @returns 必填项。
+ */
+export function serviceNeeds(service: string, protocol: string): ServiceNeeds {
+  return { baseUrl: protocol !== CLAUDE_CODE_PROTOCOL, key: serviceKeyName(service) !== undefined };
+}
+
+/**
+ * 按服务商要求找出第一项没填的设置。
+ * @param settings - 当前服务商与它的协议、地址、模型、密钥。
+ * @returns 缺的那一项，顺序为地址、模型、密钥；齐全时返回 undefined。
+ */
+export function missingSetting(settings: {
+  service: string;
+  protocol: string;
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+}): 'baseUrl' | 'model' | 'key' | undefined {
+  const needs = serviceNeeds(settings.service, settings.protocol);
+  if (needs.baseUrl && !settings.baseUrl) return 'baseUrl';
+  if (!settings.model) return 'model';
+  if (needs.key && !settings.apiKey) return 'key';
+  return undefined;
 }
 
 /**

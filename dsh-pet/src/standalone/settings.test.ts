@@ -84,7 +84,7 @@ interface Page {
  *
  * 每个 test 都新建，避免用例之间互相污染——脚本在启动时会发请求、改元素状态。
  */
-async function setupPage(): Promise<Page> {
+async function setupPage(overrides: { service?: string } = {}): Promise<Page> {
   const elements = new Map<string, FakeElement>();
   const element = (id: string): FakeElement => {
     if (!elements.has(id))
@@ -204,11 +204,13 @@ async function setupPage(): Promise<Page> {
         ok: true,
         status: 200,
         json: async () => ({
-          service: 'deepseek-official',
+          service: overrides.service ?? 'deepseek-official',
           protocol: 'anthropic',
           baseUrl: 'https://example.test',
           model: 'x',
           profiles: {
+            ollama: { protocol: 'openai-compatible', baseUrl: 'http://127.0.0.1:11434/v1', model: 'gemma4:latest' },
+            'claude-code': { protocol: 'claude-code', baseUrl: '', model: 'haiku' },
             custom: { protocol: 'openai-compatible', baseUrl: 'https://mine.test', model: 'my-model' },
             'deepseek-official': { protocol: 'anthropic', baseUrl: 'https://example.test', model: 'x' },
             'opencode-go': { protocol: 'openai-compatible', baseUrl: 'https://opencode.test/v1', model: 'go-model' },
@@ -224,6 +226,8 @@ async function setupPage(): Promise<Page> {
             },
             { id: 'opencode-go', label: 'opencode Go', keyName: 'OPENCODE_GO_API_KEY', protocol: 'openai-compatible' },
             { id: 'commandcode', label: 'commandcode', keyName: 'COMMANDCODE_API_KEY', protocol: 'openai-compatible' },
+            { id: 'ollama', label: 'Ollama（本机）', protocol: 'openai-compatible' },
+            { id: 'claude-code', label: 'Claude（Claude Code）', protocol: 'claude-code', fixedModels: ['haiku'] },
           ],
           savedKeys: clearing ? [] : ['DEEPSEEK_API_KEY'],
           hasKey: !clearing,
@@ -414,6 +418,7 @@ test('拉取模型：用表单草稿请求端点，选中后写回输入框并�
   const modelRequests = () => page.requests.filter(({ url }) => url === '/standalone-ai/models');
   assert.equal(modelRequests().length, 1);
   assert.deepEqual(JSON.parse(modelRequests()[0].options.body ?? '{}'), {
+    service: 'deepseek-official',
     protocol: 'anthropic',
     baseUrl: 'https://draft.test/v1',
     apiKey: 'draft-key',
@@ -429,6 +434,58 @@ test('拉取模型：用表单草稿请求端点，选中后写回输入框并�
   menu.children[1].listeners.click();
   assert.equal(page.element('model').value, 'm-one');
   assert.equal(page.element('dirty').hidden, false);
+});
+
+test('选 Claude Code：协议、地址、密钥三栏收起，余额不可查；保存只提交命令行协议与模型', async () => {
+  const page = await setupPage({ service: 'claude-code' });
+  await settle();
+  assert.equal(page.element('protocol-field').hidden, true);
+  assert.equal(page.element('baseurl-field').hidden, true);
+  assert.equal(page.element('key-field').hidden, true, '这家不要 API 密钥');
+  assert.equal(page.element('balance-btn').disabled, true);
+  assert.match(page.element('service-note').textContent, /Claude Code/);
+  assert.equal(page.element('model').value, 'haiku');
+
+  // 即使密钥框里残留了字，也不能作为 claude-code 的密钥提交出去。
+  page.element('apiKey').value = 'stale-typed-text';
+  await page.element('settings').listeners.submit({ preventDefault() {} });
+  const body = page.lastAiBody() as unknown as {
+    service: string;
+    keys: Record<string, string>;
+    profiles: Record<string, unknown>;
+  };
+  assert.equal(body.service, 'claude-code');
+  assert.deepEqual(body.keys, {});
+  assert.deepEqual(body.profiles, { 'claude-code': { protocol: 'claude-code', baseUrl: '', model: 'haiku' } });
+});
+
+test('选 Ollama：只收起密钥栏，地址仍可改；拉取模型带上服务商且不带密钥', async () => {
+  const page = await setupPage({ service: 'ollama' });
+  await settle();
+  assert.equal(page.element('protocol-field').hidden, false);
+  assert.equal(page.element('baseurl-field').hidden, false);
+  assert.equal(page.element('key-field').hidden, true, '本机 Ollama 不要密钥');
+  assert.equal(page.element('balance-btn').disabled, true);
+  assert.equal(page.element('baseUrl').value, 'http://127.0.0.1:11434/v1');
+
+  page.element('apiKey').value = 'stale-typed-text';
+  page.element('model-toggle').listeners.click();
+  await settle();
+  const asked = page.requests.filter(({ url }) => url === '/standalone-ai/models');
+  assert.deepEqual(JSON.parse(asked[0].options.body ?? '{}'), {
+    service: 'ollama',
+    protocol: 'openai-compatible',
+    baseUrl: 'http://127.0.0.1:11434/v1',
+    apiKey: '',
+  });
+});
+
+test('选需要密钥的服务时三栏都显示，说明回到默认那句', async () => {
+  const page = await setupPage();
+  assert.equal(page.element('protocol-field').hidden, false);
+  assert.equal(page.element('baseurl-field').hidden, false);
+  assert.equal(page.element('key-field').hidden, false);
+  assert.match(page.element('service-note').textContent, /换服务不会互相覆盖/);
 });
 
 test('模型搜索：输入即过滤，大小写无关，清空恢复全部', async () => {
