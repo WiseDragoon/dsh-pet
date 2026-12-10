@@ -17,13 +17,13 @@ import { chatActionNames } from '../chat-action.ts';
 import { currentEnvironment, type EnvironmentFacts } from '../environment.ts';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { composeSystemPrompt, petPersona } from '../persona.ts';
-import { festivalOf } from '../time-context.ts';
+import { festivalOf, historyStampOf } from '../time-context.ts';
 import { findPetInstance, readAllConfig, removeRoundsByTs, sliceMemoryRounds } from '../config.ts';
 import type { PetImageRef } from '../image-attachment.ts';
 import { apiText } from '../locales/index.ts';
 import { limitPool, matchMeme, pickMeme, readMemePool, type MemeEntry } from '../memes.ts';
 import { speechText } from '../prompts/locales/index.ts';
-import { generateWhisper, sleepTalkInstruction } from '../whisper.ts';
+import { banterInstruction, generateWhisper, sleepTalkInstruction } from '../whisper.ts';
 import { createMemoryOrphans } from './memory-orphans.ts';
 import { configuredModel } from '../model-selection.ts';
 import { pickVoiceSurface, type VoiceTarget } from '../surface.ts';
@@ -69,6 +69,26 @@ function isChatGenerateResult(value: unknown): value is ChatGenerateResult {
   return result.ok === false && (result.reason === 'provider-missing' || result.reason === 'generate-error');
 }
 
+/** 取近期工作的预算（ms）：列表要翻全量，但不能拖住碎碎念与对话。 */
+const RECENT_WORK_TIMEOUT_MS = 4_000;
+/** 近期工作进提示词的条数与单条字符上限：provider 的返回不可信，核心自己封顶。 */
+const RECENT_WORK_MAX_ITEMS = 12;
+const RECENT_WORK_MAX_CHARS = 200;
+
+/** 一句碎碎念变成闲聊的概率：闲聊不配图、凭记忆搭话，其余照旧（开了配图就抽图，没开就是随口一句）。 */
+const BANTER_CHANCE = 1 / 3;
+/** 闲聊引用的聊天条数与单条字符上限：只取主人说的最近几句，原文太长会盖过人设。 */
+const BANTER_CHAT_LINES = 3;
+const BANTER_CHAT_CHARS = 120;
+
+/** 条目配置里选的记忆实现 id（去空白）；没配返回空串。 */
+function configuredMemoryId(conf: Record<string, unknown>): string {
+  const memory = conf.memory;
+  return String(
+    memory && typeof memory === 'object' ? ((memory as Record<string, unknown>).provider ?? '') : '',
+  ).trim();
+}
+
 /** 生成成功后的这一轮回复。 */
 interface GeneratedTurn {
   readonly text: string;
@@ -100,13 +120,16 @@ export type ChatMemoryInput = {
   Pick<HostSetup, 'memeDirsFor'> &
   Pick<HostSetup, 'playback'> &
   Pick<HostSetup, 'state'> &
-  Pick<HostSetup, 'userRoot'>;
+  Pick<HostSetup, 'userRoot'> & {
+    /** 闲聊的掷骰来源；缺省 `Math.random`，测试注入固定值让结果可断言。 */
+    random?: () => number;
+  };
 
 /**
  * 创建对话与记忆。
  */
 export function createChatMemory(deps: ChatMemoryInput) {
-  const { ctx, configPaths, log, memeDirsFor, playback, state, userRoot } = deps;
+  const { ctx, configPaths, log, memeDirsFor, playback, state, userRoot, random = Math.random } = deps;
   // 命令「当前桌宠」（/pet 选择、/chat 使用）：全局单值不分会话；进程内内存，重启回默认第一只
   let activePetId = '';
 
@@ -167,7 +190,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
    *  「查不到就兜底 main」的不可达分支。 */
   const petSystemPrompt = (
     found: { conf: Record<string, unknown>; pet: Record<string, unknown> },
-    options: { historyTimes?: boolean; env?: EnvironmentFacts } = {},
+    options: { historyTimes?: boolean; env?: EnvironmentFacts; recent?: readonly string[] } = {},
   ): string =>
     composeSystemPrompt({
       prompt: petPersona(found.conf, found.pet),
@@ -176,6 +199,65 @@ export function createChatMemory(deps: ChatMemoryInput) {
       now: new Date(),
       ...(options.historyTimes === true ? { historyTimes: true } : {}),
       ...(options.env !== undefined ? { env: options.env } : {}),
+      ...(options.recent !== undefined ? { recent: options.recent } : {}),
+    });
+
+  /**
+   * 近期工作：问当前选中的记忆实现，用户最近一天在忙什么（碎碎念与对话共用）。
+   *
+   * 超时、抛错、形状不对一律当没有——它只是提示词里的一段背景，不能让生成因它失败或变慢。
+   * 返回值不可信：只留非空字符串，按条数与长度封顶。
+   *
+   * @param conf - 宠物所属条目的配置（决定选了哪个记忆实现）。
+   */
+  const recentWorkFor = async (conf: Record<string, unknown>): Promise<readonly string[]> => {
+    const provider = resolveChatMemoryProvider(configuredMemoryId(conf));
+    const recentWork = provider.recentWork;
+    if (!recentWork) return [];
+    const signal = AbortSignal.timeout(RECENT_WORK_TIMEOUT_MS);
+    // 竞速而不是只传 signal：provider 可以忽略 signal，核心不能因此挂住。
+    const deadline = new Promise<undefined>((resolve) => {
+      signal.addEventListener('abort', () => resolve(undefined), { once: true });
+    });
+    try {
+      const result = await Promise.race([Promise.resolve(recentWork.call(provider, signal)), deadline]);
+      if (!Array.isArray(result)) return [];
+      return result
+        .filter((line): line is string => typeof line === 'string' && line.trim() !== '')
+        .slice(0, RECENT_WORK_MAX_ITEMS)
+        .map((line) => Array.from(line.trim()).slice(0, RECENT_WORK_MAX_CHARS).join(''));
+    } catch (error) {
+      log.warn(
+        '[dsh-pet] 近期工作读取失败 id=' +
+          provider.id +
+          '：' +
+          (error instanceof Error ? error.message : String(error)),
+      );
+      return [];
+    }
+  };
+
+  /**
+   * 主人最近在聊天里说过的话（闲聊的素材）：只取他的话，按对话记忆同样的轮数窗口截取，
+   * 再留最后几条，每条带 `[月日 时:分]` 并截断。
+   *
+   * 记忆轮数是 0（用户关了历史）时窗口为空，闲聊也就不引用聊天——关掉历史就是不想被翻旧账。
+   * 读盘走记忆队列，与对话写回互斥。读不到、结构坏了一律当没有。
+   */
+  const recentSaid = (found: { conf: Record<string, unknown>; entry: string }, petId: string): Promise<string[]> =>
+    withMemoryLock(async () => {
+      const bucket = (await readMemory())[found.entry];
+      const messages = bucket && typeof bucket === 'object' && !Array.isArray(bucket) ? bucket[petId]?.messages : null;
+      if (!Array.isArray(messages)) return [];
+      const now = new Date();
+      return sliceMemoryRounds(messages, memoryRounds(found.conf))
+        .filter((m) => m?.role === 'user' && typeof m.content === 'string' && m.content.trim() !== '')
+        .slice(-BANTER_CHAT_LINES)
+        .map((m) => {
+          const stamp = historyStampOf(m.ts, now);
+          const text = Array.from(m.content.trim().replace(/\s+/g, ' ')).slice(0, BANTER_CHAT_CHARS).join('');
+          return stamp === '' ? text : '[' + stamp + '] ' + text;
+        });
     });
 
   /** 对话记忆轮数（1 轮 = 1 问 1 答）：该宠物所属条目的 chatMemoryRounds（合并器已填默认）。
@@ -239,6 +321,8 @@ export function createChatMemory(deps: ChatMemoryInput) {
   /** 生成并返回某宠物的一句碎碎念（周期调度、菜单手动触发与命令行共用）：人设取它自己的 whisperPrompt，
    *  没写回落到所属条目；成功写进 S 的 pets.<id>.say——碎碎念 / 命令气泡 / 对话回复在前端是同一条
    *  展示链路，所以共用一个叶子。配图开关开启时从表情包池随机抽 1 张。
+   *  没点名配图时有 {@link BANTER_CHANCE} 的概率改成闲聊：不走表情包，凭人设与她记得的事（近期工作、
+   *  主人最近说过的话）主动搭一句。点了图的一定用那张图。
    *  失败带回真实 reason（含 unknown-pet / unknown-image），成功带回生成的文本——调用方不必再拉一拍 /state。
    *
    *  @param petId - 目标宠物实例 id。
@@ -269,7 +353,14 @@ export function createChatMemory(deps: ChatMemoryInput) {
     const manualVoiceOn = cfg.main?.voiceEnabled === true;
     const voiceOff = kind === 'whisper' ? !whisperVoiceOn : !manualVoiceOn;
     const target = voiceOff ? undefined : (voiceTo ?? voiceTargetFor(found.pet));
-    const system = petSystemPrompt(found, { env: await currentEnvironment() });
+    // 掷骰在取素材之前：只有闲聊才需要翻聊天记录。点了图就是要那张图，不参与掷骰。
+    const banter = image === undefined && random() < BANTER_CHANCE;
+    const [env, recent, said] = await Promise.all([
+      currentEnvironment(),
+      recentWorkFor(found.conf),
+      banter ? recentSaid(found, petId) : [],
+    ]);
+    const system = petSystemPrompt(found, { env, recent });
     // 池只算一次：点名的图与随机抽图共用同一份（含文件存在性判定）。
     const pool = readMemePool(found.conf.memes, memeDirsFor(found.entry));
     // 点名了却没命中 = 配置写错或图已被删：明确失败，不静默换成另一张（点了 A 却看到 B 会以为坏了）。
@@ -277,12 +368,16 @@ export function createChatMemory(deps: ChatMemoryInput) {
     if (image !== undefined && forced === undefined) {
       return { ok: false, reason: 'unknown-image', message: speechText('error.memeNotInPool', { name: image }) };
     }
-    const meme = forced ?? (found.conf.whisperImageEnabled === true ? pickMeme(pool) : undefined);
+    // 闲聊不配图：它说的是她记得的事，不是配合某张图的情绪
+    const meme = banter
+      ? undefined
+      : (forced ?? (found.conf.whisperImageEnabled === true ? pickMeme(pool) : undefined));
     // 模型：条目配置的 whisperModel 优先（留空 = 不指定）；生成侧失败会回落到当前对话的模型重试一次
     const result = await generateWhisper(ctx, {
       system,
       meme,
       preferred: configuredModel(found.conf, 'whisperModel'),
+      ...(banter ? { instruction: banterInstruction(said) } : {}),
     });
     if (!result.ok) {
       // 失败不写 S：静默跳过 + warn，不伪造文案、不弹错误气泡
@@ -305,6 +400,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
     // 成功也留一行：否则 logs.txt 里「没触发」与「触发了并且成功」无法区分。
     log.info(
       `[dsh-pet] 碎碎念生成成功 pet=${petId}，${result.text.length} 字` +
+        (banter ? `，闲聊（引用聊天 ${said.length} 句）` : '') +
         (result.image ? `，配图=${result.image}` : ''),
     );
     // 文本随返回值带出，且与刚写进叶子的是同一个变量：两条出口给同一份文本，不是一个真相两个版本
@@ -340,7 +436,11 @@ export function createChatMemory(deps: ChatMemoryInput) {
   };
 
   /** 读本轮上下文：配置、配图池、动作名、最近历史与人设。宠物不存在时返回 `null`。 */
-  const readContext = async (petId: string, env: EnvironmentFacts): Promise<ChatContext | null> => {
+  const readContext = async (
+    petId: string,
+    env: EnvironmentFacts,
+    recent: readonly string[],
+  ): Promise<ChatContext | null> => {
     const cfg = readAllConfig(configPaths);
     const found = findPetInstance(cfg, petId);
     if (!found) return null;
@@ -366,7 +466,7 @@ export function createChatMemory(deps: ChatMemoryInput) {
         : [];
     // 人设：实例级 whisperPrompt 优先，没写回落所属条目（与碎碎念同一拼装）。
     // 有历史才追加【历史】段：没有历史时那段话在描述不存在的前缀，只会误导模型。
-    const system = petSystemPrompt(found, { historyTimes: list.length > 0, env });
+    const system = petSystemPrompt(found, { historyTimes: list.length > 0, env, recent });
     return { cfg, found, pool, actions, list, system };
   };
 
@@ -462,18 +562,17 @@ export function createChatMemory(deps: ChatMemoryInput) {
     | { ok: true; text: string; image?: string }
     | { ok: false; reason: 'provider-missing' | 'generate-error' | 'unknown-pet'; message?: string }
   > => {
-    // 环境（城市 + 天气）在锁外查：它是网络往返。
-    const env = await currentEnvironment();
+    // 环境（城市 + 天气）与近期工作都是网络往返，在锁外并行查。
+    // 近期工作要先知道选了哪个记忆实现：这里单独读一次配置，宠物不存在就留空，由下面的读上下文报 unknown-pet。
+    const entry = findPetInstance(readAllConfig(configPaths), petId);
+    const [env, recent] = await Promise.all([currentEnvironment(), entry ? recentWorkFor(entry.conf) : []]);
     const epochAtStart = deletedEpoch.get(petId) ?? 0;
     // 读上下文只占一次短锁：召回与模型调用都在锁外。
-    const context = await withMemoryLock(() => readContext(petId, env));
+    const context = await withMemoryLock(() => readContext(petId, env, recent));
     if (context === null) return { ok: false, reason: 'unknown-pet', message: apiText('pet.unknown', { petId }) };
     const { cfg, found, pool, actions, list, system } = context;
     // 记忆实现：配置里的 id 决定用谁；未注册的 id 在解析时就回落内置，这里补一条日志说明。
-    const memoryConf = found.conf.memory;
-    const configuredId = String(
-      memoryConf && typeof memoryConf === 'object' ? ((memoryConf as Record<string, unknown>).provider ?? '') : '',
-    ).trim();
+    const configuredId = configuredMemoryId(found.conf);
     const provider = resolveChatMemoryProvider(configuredId);
     if (configuredId !== '' && configuredId !== provider.id) {
       log.warn('[dsh-pet] 记忆 provider 未注册：' + configuredId + '，本轮用 ' + provider.id);

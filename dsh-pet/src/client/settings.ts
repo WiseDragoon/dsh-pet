@@ -231,7 +231,7 @@ export function makePetConfigSection(
     // 长期记忆段（全局默认）：provider 为空 = 还没拿到成品值，保存时整段不提交。
     const [memory, setMemory] = useState<MemoryConfig>({
       provider: '',
-      powercontext: { endpoint: '', token: '', optimizeQuery: false },
+      powercontext: { endpoint: '', token: '', optimizeQuery: false, recentScope: '' },
     });
     // 可选记忆实现：来自宿主 /memory/providers，拉不到就留空。
     const [memoryProviders, setMemoryProviders] = useState<{ id: string; name: string }[]>([]);

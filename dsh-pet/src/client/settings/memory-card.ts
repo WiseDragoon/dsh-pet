@@ -89,6 +89,19 @@ export function makeMemoryCard(rt: SettingsRuntime): FunctionComponent<MemoryCar
                   }),
                   t('powercontextTokenHint'),
                 ),
+                field(
+                  t('recentScopeLabel'),
+                  h('input', {
+                    type: 'text',
+                    className: INPUT_CLASS,
+                    value: props.powercontext.recentScope,
+                    disabled: busy,
+                    autoComplete: 'off',
+                    onChange: (e: { target: { value: string } }) =>
+                      props.onPowerContextChange({ recentScope: e.target.value }),
+                  }),
+                  t('recentScopeHint'),
+                ),
               ],
             })
           : null,

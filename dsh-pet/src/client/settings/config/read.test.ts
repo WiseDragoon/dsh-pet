@@ -38,8 +38,13 @@ describe('readMainConfig —— 成品聚合 → 表单补丁', () => {
     });
     assert.deepEqual(ok.memory, {
       provider: 'powercontext',
-      powercontext: { endpoint: 'http://127.0.0.1:8000', token: 'tk', optimizeQuery: true },
+      powercontext: { endpoint: 'http://127.0.0.1:8000', token: 'tk', optimizeQuery: true, recentScope: '' },
     });
+    const withScope = patchOf({
+      provider: 'powercontext',
+      powercontext: { endpoint: 'http://127.0.0.1:8000', token: '', optimizeQuery: false, recentScope: 'personal' },
+    });
+    assert.equal(withScope.memory?.powercontext.recentScope, 'personal', '近期工作来源要原样带出，保存时才不会被抹掉');
     assert.equal('memory' in patchOf(undefined), false, '缺段当作没写');
     assert.equal('memory' in patchOf({ provider: 'native' }), false, '缺 powercontext 当作没写');
     assert.equal(

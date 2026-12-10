@@ -200,6 +200,9 @@ export const de: Record<Key, string> = {
   powercontextTokenLabel: 'Zugriffstoken',
   powercontextTokenHint:
     'Leer lassen, wenn der Server ohne Authentifizierung läuft. Das Token steht nur in der lokalen Konfiguration und landet nie im Log.',
+  recentScopeLabel: 'Scope für letzte Arbeit',
+  recentScopeHint:
+    'Titel eines PowerContext-Scopes (die Prompt-Erinnerungen von Claude Code liegen in personal). Ist er gesetzt, bekommt sie die Erinnerungen dieses Scopes vom letzten Tag und weiß, woran du gearbeitet hast; leer = aus. Diese Erinnerungen enthalten Projektnamen und Pfade und gehen im Prompt an das Chat-Modell; der Text eines Flüsterns wird zudem angezeigt und von einer Online-Stimme vorgelesen.',
   optimizeQuery: 'Abfrage-Optimierung',
   optimizeQueryHint:
     'Aktiviert schreibt ein Modell den Satz in eine Suchabfrage um und hängt die letzten zwei Runden an, um Bezüge aufzulösen. Standardmäßig aus: Bezüge meinen meist das eben Gesagte, und diese Runden stehen schon im Verlauf.',

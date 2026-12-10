@@ -68,6 +68,38 @@ describe('composeSystemPrompt —— 分段拼装', () => {
     assert.ok(lines[3].includes('不要写时间'), '必须明确禁止在回复正文里写时间');
   });
 
+  test('recent → 末尾追加【近期工作】段，一条一行，排在【历史】之后', () => {
+    const out = composeSystemPrompt({
+      prompt: '你是小女仆',
+      name: '蓝毛',
+      id: 'main',
+      now: NOW,
+      historyTimes: true,
+      recent: ['修点击穿透', '接 Claude'],
+    });
+    const lines = out.split('\n');
+    assert.ok(lines[3].startsWith('【历史】'));
+    assert.ok(lines[4].startsWith('【近期工作】'), lines[4]);
+    assert.ok(lines[4].includes('偶尔'), '必须限定为偶尔顺口提，不是汇报');
+    assert.deepEqual(lines.slice(5), ['- 修点击穿透', '- 接 Claude']);
+  });
+
+  test('recent 缺省或空数组 → 与没有这个参数时逐字相同', () => {
+    const base = composeSystemPrompt({ prompt: '你是小女仆', name: '蓝毛', id: 'main', now: NOW });
+    assert.equal(composeSystemPrompt({ prompt: '你是小女仆', name: '蓝毛', id: 'main', now: NOW, recent: [] }), base);
+  });
+
+  test('recent 与时间无关：时间非法时仍然附上', () => {
+    const out = composeSystemPrompt({
+      prompt: '',
+      name: '蓝毛',
+      id: 'main',
+      now: new Date(NaN),
+      recent: ['修点击穿透'],
+    });
+    assert.ok(out.endsWith('- 修点击穿透'), out);
+  });
+
   test('historyTimes 但时间非法 → 【历史】也不加（它整句在引用“现在”）', () => {
     const out = composeSystemPrompt({
       prompt: '',

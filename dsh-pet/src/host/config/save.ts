@@ -199,6 +199,7 @@ export function saveUserConfig(
         endpoint: String(pc.endpoint).trim(),
         token: String(pc.token).trim(),
         optimizeQuery: pc.optimizeQuery === true,
+        recentScope: typeof pc.recentScope === 'string' ? pc.recentScope.trim() : '',
       },
     };
   };

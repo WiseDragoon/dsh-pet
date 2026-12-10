@@ -196,6 +196,9 @@ export const ja: Record<Key, string> = {
   powercontextTokenLabel: 'アクセストークン',
   powercontextTokenHint:
     'サーバーで認証を有効にしていない場合は空欄。トークンはローカル設定にのみ保存され、ログには出ません。',
+  recentScopeLabel: '直近の作業のスコープ',
+  recentScopeHint:
+    'PowerContext のスコープ名（Claude Code のプロンプト記憶は personal にあります）。指定すると、そのスコープの直近 1 日分の記憶が渡され、何に取り組んでいたかを覚えています。空欄 = オフ。この記憶にはプロジェクト名やパスが含まれ、会話モデルへのプロンプトとして送られます。つぶやきの文面は画面に表示され、オンライン音声でも読み上げられます。',
   optimizeQuery: 'クエリ最適化',
   optimizeQueryHint:
     'オンにすると、モデルがこの一文を検索クエリに書き換え、直近 2 ターンを添えて指示語を解決します。既定はオフ：指示語はたいてい直前の会話を指し、そのターンはすでに履歴に入っています。',

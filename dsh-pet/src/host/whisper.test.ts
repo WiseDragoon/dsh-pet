@@ -8,7 +8,7 @@ import { afterEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { resetPetLang, setPetLang } from '../shared/lang.ts';
-import { generateWhisper, sleepTalkInstruction } from './whisper.ts';
+import { banterInstruction, generateWhisper, sleepTalkInstruction } from './whisper.ts';
 
 const PROVIDER = { provider: 'current', model: 'main-model' };
 
@@ -89,5 +89,28 @@ describe('generateWhisper —— 指令随语言', () => {
     });
     const noLlm = await generateWhisper({ agentDefaultModel: { currentSelection: () => PROVIDER } }, { system: 'p' });
     assert.deepEqual(noLlm, { ok: false, reason: 'generate-error', message: 'The LLM service is unavailable' });
+  });
+});
+
+describe('banterInstruction —— 闲聊指令', () => {
+  afterEach(() => resetPetLang());
+
+  test('没有可引用的话：只有闲聊本体，不带引用段', () => {
+    const text = banterInstruction([]);
+    assert.ok(text.startsWith('这次不配表情包'), text);
+    assert.ok(!text.includes('主人说过'), text);
+  });
+
+  test('有可引用的话：一条一行附在后面', () => {
+    const text = banterInstruction(['[12月9日 23:10] 在修点击穿透', '[12月10日 01:02] 睡不着']);
+    assert.ok(text.endsWith('主人说过：\n- [12月9日 23:10] 在修点击穿透\n- [12月10日 01:02] 睡不着'), text);
+  });
+
+  test('英文：要求英文短句，引用段也是英文', () => {
+    setPetLang('en');
+    const text = banterInstruction(["[Dec 10 01:02] can't sleep"]);
+    assert.ok(text.startsWith('No meme this time.'), text);
+    assert.ok(text.includes('in English, under 12 words'), text);
+    assert.ok(text.endsWith("Master said:\n- [Dec 10 01:02] can't sleep"), text);
   });
 });

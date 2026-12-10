@@ -199,6 +199,9 @@ export const en: Record<Key, string> = {
   powercontextTokenLabel: 'Access token',
   powercontextTokenHint:
     'Leave empty when the server runs without authentication. The token only lives in your local config and never reaches the logs.',
+  recentScopeLabel: 'Recent-work scope',
+  recentScopeHint:
+    "Title of a PowerContext scope (Claude Code's prompt memories are in personal). When set, she gets that scope's memories from the last day, so she remembers what you've been working on; empty = off. Those memories contain project names and paths and go into the prompt sent to the chat model; a whisper's text is also shown on screen and read aloud by an online voice.",
   optimizeQuery: 'Query optimization',
   optimizeQueryHint:
     'When on, a model rewrites your sentence into a search query and attaches the last two turns to resolve references. Off by default: references usually point at what was just said, and those turns are already in the chat history.',

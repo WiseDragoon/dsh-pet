@@ -449,6 +449,40 @@ describe('PowerContext —— 召回', () => {
     }
   });
 
+  test('hybrid 检索失败（服务端向量化坏了）→ 退回文本检索，命中照常进证据块', async () => {
+    const handler = defaultHandler();
+    const stub = await startStub((req) => {
+      const mode = (req.body as { mode?: string } | undefined)?.mode;
+      if (req.path === '/v1/atomic-memory/search' && mode === 'hybrid') return { status: 500, json: {} };
+      return handler(req);
+    });
+    try {
+      const provider = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      const out = await provider.recall?.(recallRequest(), new AbortController().signal);
+      assert.match(out?.userText ?? '', /用户不吃香菜/);
+      const modes = stub.requests
+        .filter((req) => req.path === '/v1/atomic-memory/search')
+        .map((req) => (req.body as { mode: string }).mode);
+      assert.deepEqual(modes, ['hybrid', 'text'], '先试 hybrid，失败才退到 text');
+    } finally {
+      await stub.close();
+    }
+  });
+
+  test('hybrid 成功（哪怕零命中）→ 不再发文本检索', async () => {
+    const stub = await startStub(defaultHandler({ hits: [] }));
+    try {
+      const provider = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      await provider.recall?.(recallRequest(), new AbortController().signal);
+      const modes = stub.requests
+        .filter((req) => req.path === '/v1/atomic-memory/search')
+        .map((req) => (req.body as { mode: string }).mode);
+      assert.deepEqual(modes, ['hybrid']);
+    } finally {
+      await stub.close();
+    }
+  });
+
   test('配了令牌 → 请求带上 Bearer 头', async () => {
     const headers: string[] = [];
     const server = createServer((incoming, outgoing) => {
@@ -564,6 +598,187 @@ describe('PowerContext —— 写给模型与服务的文本随语言', () => {
       ]);
     } finally {
       resetPetLang();
+      await stub.close();
+    }
+  });
+});
+
+describe('PowerContext —— 近期工作', () => {
+  const NOW = Date.now();
+  const hoursAgo = (hours: number): string => new Date(NOW - hours * 3_600_000).toISOString();
+
+  /** 来源 scope 里的原子记忆：id、正文、创建时间与状态。 */
+  interface Atom {
+    id: string;
+    text: string;
+    createdAt: string;
+    state?: 'active' | 'retired';
+  }
+
+  /** 替身：`personal` scope 里放这些原子记忆；活动记忆列表与创建时间表分两页给，覆盖翻页。 */
+  function recentHandler(atoms: readonly Atom[], over: { listStatus?: number; stampsStatus?: number } = {}) {
+    return (req: Recorded): Reply => {
+      if (req.method === 'GET' && req.path.startsWith('/v1/scopes?')) {
+        return {
+          json: {
+            items: [
+              { scope_id: 'scp_personal', title: 'personal' },
+              { scope_id: 'scp_x', title: 'personal-2' },
+            ],
+          },
+        };
+      }
+      if (req.method === 'POST' && req.path === '/v1/atomic-memory/list') {
+        if (over.listStatus) return { status: over.listStatus, json: {} };
+        const body = req.body as { cursor?: string };
+        const active = atoms.filter((atom) => (atom.state ?? 'active') === 'active');
+        const half = Math.ceil(active.length / 2);
+        const page = body.cursor === undefined ? active.slice(0, half) : active.slice(half);
+        return {
+          json: {
+            items: page.map((atom) => ({
+              artifact: { artifact_id: atom.id },
+              kind: 'fact',
+              text: atom.text,
+              state: 'active',
+            })),
+            next_cursor: body.cursor === undefined && active.length > half ? 'page2' : null,
+          },
+        };
+      }
+      if (req.method === 'GET' && req.path.startsWith('/v1/scopes/scp_personal/artifacts/atomic-memory')) {
+        if (over.stampsStatus) return { status: over.stampsStatus, json: {} };
+        return {
+          json: {
+            items: atoms.map((atom) => ({ artifact_id: atom.id, created_at: atom.createdAt })),
+            next_cursor: null,
+          },
+        };
+      }
+      return { json: {} };
+    };
+  }
+
+  test('没配来源 scope 或地址 → 空数组，一个请求都不发', async () => {
+    const stub = await startStub(recentHandler([]));
+    try {
+      const off = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '', recentScope: () => '  ' });
+      assert.deepEqual(await off.recentWork?.(new AbortController().signal), []);
+      const noEndpoint = createPowerContextMemory({
+        endpoint: () => '',
+        token: () => '',
+        recentScope: () => 'personal',
+      });
+      assert.deepEqual(await noEndpoint.recentWork?.(new AbortController().signal), []);
+      const unset = createPowerContextMemory({ endpoint: () => stub.endpoint, token: () => '' });
+      assert.deepEqual(await unset.recentWork?.(new AbortController().signal), []);
+      assert.equal(stub.requests.length, 0);
+    } finally {
+      await stub.close();
+    }
+  });
+
+  test('只留时间窗内且仍活动的记忆，新的在前；超过 24 小时与已撤销的不出现', async () => {
+    const atoms: Atom[] = [
+      { id: 'art_old', text: '两天前的事', createdAt: hoursAgo(48) },
+      { id: 'art_mid', text: '十小时前改了 dsh-pet 的设置页', createdAt: hoursAgo(10) },
+      { id: 'art_new', text: '半小时前在修 pet 的点击穿透', createdAt: hoursAgo(0.5) },
+      { id: 'art_gone', text: '已撤销的记忆', createdAt: hoursAgo(1), state: 'retired' },
+      { id: 'art_edge', text: '二十三小时前的事', createdAt: hoursAgo(23) },
+    ];
+    const stub = await startStub(recentHandler(atoms));
+    try {
+      const provider = createPowerContextMemory({
+        endpoint: () => stub.endpoint,
+        token: () => '',
+        recentScope: () => 'personal',
+      });
+      const lines = await provider.recentWork?.(new AbortController().signal);
+      assert.deepEqual(lines, ['半小时前在修 pet 的点击穿透', '十小时前改了 dsh-pet 的设置页', '二十三小时前的事']);
+      // 精确按标题找 scope，不被 personal-2 这种模糊命中带偏；来源是用户别处写入的，找不到也不创建
+      assert.equal(stub.requests.filter((req) => req.method === 'POST' && req.path === '/v1/scopes').length, 0);
+      const listBodies = stub.requests.filter((req) => req.path === '/v1/atomic-memory/list').map((req) => req.body);
+      assert.equal(listBodies.length, 2, '活动记忆翻了两页');
+      assert.deepEqual((listBodies[0] as { states: string[] }).states, ['active']);
+    } finally {
+      await stub.close();
+    }
+  });
+
+  test('折叠空白、每条截到 160 字符、最多 12 条', async () => {
+    const long = '很长的一条 '.repeat(60);
+    const atoms: Atom[] = Array.from({ length: 15 }, (_, i) => ({
+      id: 'art_' + i,
+      text: i === 0 ? long : '第 ' + i + ' 件事\n换行',
+      createdAt: hoursAgo(i + 1),
+    }));
+    const stub = await startStub(recentHandler(atoms));
+    try {
+      const provider = createPowerContextMemory({
+        endpoint: () => stub.endpoint,
+        token: () => '',
+        recentScope: () => 'personal',
+      });
+      const lines = (await provider.recentWork?.(new AbortController().signal)) ?? [];
+      assert.equal(lines.length, 12);
+      assert.equal(Array.from(lines[0] ?? '').length, 160);
+      assert.ok(lines[0]?.endsWith('…'));
+      assert.equal(lines[1], '第 1 件事 换行', '换行折成空格');
+    } finally {
+      await stub.close();
+    }
+  });
+
+  test('scope 不存在、任一份列表失败、响应形状不对 → 空数组，且失败不缓存', async () => {
+    const atoms: Atom[] = [{ id: 'art_1', text: '刚才的事', createdAt: hoursAgo(1) }];
+    for (const over of [{ listStatus: 500 }, { stampsStatus: 500 }]) {
+      const stub = await startStub(recentHandler(atoms, over));
+      try {
+        const provider = createPowerContextMemory({
+          endpoint: () => stub.endpoint,
+          token: () => '',
+          recentScope: () => 'personal',
+        });
+        assert.deepEqual(await provider.recentWork?.(new AbortController().signal), []);
+        const before = stub.requests.length;
+        await provider.recentWork?.(new AbortController().signal);
+        assert.ok(stub.requests.length > before, '失败不能缓存，下一次要重新取');
+      } finally {
+        await stub.close();
+      }
+    }
+    const missing = await startStub(() => ({ json: { items: [] } }));
+    try {
+      const provider = createPowerContextMemory({
+        endpoint: () => missing.endpoint,
+        token: () => '',
+        recentScope: () => 'personal',
+      });
+      assert.deepEqual(await provider.recentWork?.(new AbortController().signal), []);
+      assert.equal(missing.requests.filter((req) => req.method === 'POST').length, 0, '找不到来源也不创建');
+    } finally {
+      await missing.close();
+    }
+  });
+
+  test('结果缓存几分钟：再取不再翻列表；换一个来源标题则重新取', async () => {
+    const atoms: Atom[] = [{ id: 'art_1', text: '刚才的事', createdAt: hoursAgo(1) }];
+    const stub = await startStub(recentHandler(atoms));
+    let scope = 'personal';
+    try {
+      const provider = createPowerContextMemory({
+        endpoint: () => stub.endpoint,
+        token: () => '',
+        recentScope: () => scope,
+      });
+      await provider.recentWork?.(new AbortController().signal);
+      const after = stub.requests.length;
+      assert.deepEqual(await provider.recentWork?.(new AbortController().signal), ['刚才的事']);
+      assert.equal(stub.requests.length, after, '命中缓存不发请求');
+      scope = 'other';
+      await provider.recentWork?.(new AbortController().signal);
+      assert.ok(stub.requests.length > after, '换了来源就是另一份');
+    } finally {
       await stub.close();
     }
   });

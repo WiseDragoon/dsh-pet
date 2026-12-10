@@ -15,6 +15,12 @@ export interface PowerContextConfig {
   token: string;
   /** 是否用模型把用户这句话改写成检索查询。默认关：指代指向的内容通常已在对话历史里。 */
   optimizeQuery: boolean;
+  /**
+   * 「近期工作」来源：PowerContext 里某个 scope 的标题（如 `personal`，Claude Code 的提示词记忆落在那里）。
+   * 填了才在碎碎念与对话的 system 里附上该 scope 最近一天的原子记忆；空串 = 关闭。
+   * 这些记忆含项目名与路径，会随提示词送进对话模型，所以默认关、由用户显式指定。
+   */
+  recentScope: string;
 }
 
 /** 长期记忆段（配置顶层 `memory`）：用哪个实现 + 该实现的连接参数。 */

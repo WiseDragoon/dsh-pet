@@ -461,6 +461,8 @@ paths:
           本端点返回 `{ ok: false, reason: 'generate-error' }`。
         - 若该宠物条目开启了 `whisperImageEnabled` 且表情包池非空，
           会随机抽一张配图，随文本一起写进叶子的 `image` 字段。
+        - 没带 `?image=` 时，约三分之一的调用会改成**闲聊**：不配图（响应与叶子都没有 `image`），
+          凭人设与她记得的事（近期工作、主人最近在聊天里说过的话）主动搭一句。不受 `whisperImageEnabled` 影响，比例固定。
         - 带 `?image=` 时改为**只用指定那一张**：不受 `whisperImageEnabled` 门控（手动点图是显式意图），
           名称不在池内则返回 `unknown-image`，**不会静默换成另一张**。
         - 模型选择：条目配置的 `whisperModel` 优先；留空则跟随当前对话的模型。
@@ -474,7 +476,7 @@ paths:
           description: |
             指定本次使用的表情包名称（= 该宠物所属条目 `memes` 的键，不含扩展名）。
             给了就只用这张；不在池内（名称写错，或图片文件已被删除）返回 `unknown-image`。
-            缺省 = 按 `whisperImageEnabled` 随机抽一张，或纯文本。
+            缺省 = 按 `whisperImageEnabled` 随机抽一张，或纯文本；其中约三分之一会改成不配图的闲聊。
           schema:
             type: string
       responses:

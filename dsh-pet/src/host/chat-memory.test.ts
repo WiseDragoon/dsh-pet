@@ -60,7 +60,8 @@ function tempWorkspace(overlay: Record<string, unknown> = {}) {
 }
 
 /** 造一份对话记忆；memeDir 缺省 = 没有表情包目录（池为空）。
- *  `collect.writes` 记下每次写气泡叶子的「宠物.叶子」，`collect.records` 连同载荷一起留（断言字段用）。 */
+ *  `collect.writes` 记下每次写气泡叶子的「宠物.叶子」，`collect.records` 连同载荷一起留（断言字段用）。
+ *  `random` 是闲聊的掷骰来源：缺省恒为 1（永不闲聊），既有断言不会随机漂移；闲聊测试传 0 或具体值。 */
 function createMemory(
   reply: string,
   ws: ReturnType<typeof tempWorkspace>,
@@ -71,8 +72,10 @@ function createMemory(
   },
   captured?: Record<string, unknown>[],
   ctxOverride?: unknown,
+  random: () => number = () => 1,
 ) {
   return createChatMemory({
+    random,
     ctx: ctxOverride ?? fakeCtx(reply, captured),
     configPaths: ws.configPaths,
     log: { info: () => {}, warn: () => {}, error: () => {} },
@@ -94,6 +97,17 @@ function userTextOf(options: Record<string, unknown> | undefined): string {
   const messages = options?.messages as Array<{ content: Array<{ type: string; text?: string }> }> | undefined;
   const last = messages?.[messages.length - 1];
   return last?.content?.find((block) => block.type === 'text')?.text ?? '';
+}
+
+/**
+ * 撑住事件循环，返回释放函数。
+ *
+ * `AbortSignal.timeout` 的计时器是 unref 的：provider 卡住（永不 resolve）又没有别的句柄时，
+ * 事件循环会在超时触发前清空，整个测试文件被 `cancelledByParent` 掉。生产里有监听中的服务撑着，测试里没有。
+ */
+function holdEventLoop(): () => void {
+  const timer = setInterval(() => {}, 50);
+  return () => clearInterval(timer);
 }
 
 /** 读回刚落盘的记忆消息（只应有一只宠物一个分桶）。 */
@@ -543,6 +557,7 @@ describe('createChatMemory —— 第三方记忆提供者', () => {
 
   test('召回超时：按 provider 声明的超时放弃，回复照常', async () => {
     registerChatMemoryProvider({ id: 'pc', name: 'PC', timeoutMs: 10, recall: () => new Promise<undefined>(() => {}) });
+    const release = holdEventLoop();
     const ws = tempWorkspace({
       memory: { provider: 'pc', powercontext: { endpoint: 'http://127.0.0.1:8000', token: '', optimizeQuery: false } },
       chatImageEnabled: false,
@@ -554,6 +569,7 @@ describe('createChatMemory —— 第三方记忆提供者', () => {
       assert.equal(r.ok, true);
       assert.equal(userTextOf(captured[0]), '在吗');
     } finally {
+      release();
       rmSync(ws.dir, { recursive: true, force: true });
     }
   });
@@ -778,6 +794,150 @@ describe('createChatMemory —— 第三方记忆提供者', () => {
   });
 });
 
+describe('createChatMemory —— 近期工作（provider.recentWork）', () => {
+  beforeEach(() => resetChatMemoryProviders());
+
+  const memoryConf = {
+    provider: 'pc',
+    powercontext: { endpoint: 'http://127.0.0.1:8000', token: '', optimizeQuery: false },
+  };
+  const SECTION = '【近期工作】';
+
+  /** 注册一个只提供 recentWork 的实现，返回「被问过几次」的计数。 */
+  function registerRecent(recentWork: () => unknown): { calls: number } {
+    const counter = { calls: 0 };
+    registerChatMemoryProvider({
+      id: 'pc',
+      name: 'PC',
+      recall: (req) => req.prepared,
+      recentWork: () => {
+        counter.calls += 1;
+        return recentWork() as readonly string[];
+      },
+    });
+    return counter;
+  }
+
+  test('碎碎念：近期工作进 system，一条一行，附在时间背景之后', async () => {
+    registerRecent(() => ['修 pet 的点击穿透', '给 pet 接上 Claude']);
+    const ws = tempWorkspace({ memory: memoryConf });
+    const captured: Record<string, unknown>[] = [];
+    try {
+      const r = await createMemory('随口一句', ws, undefined, undefined, captured).publishWhisper('main');
+      assert.equal(r.ok, true);
+      const system = String(captured[0]?.system);
+      assert.ok(system.includes(SECTION), system);
+      assert.ok(system.endsWith('- 修 pet 的点击穿透\n- 给 pet 接上 Claude'), system);
+      assert.ok(system.indexOf('【当下】') < system.indexOf(SECTION), '近期工作排在时间背景之后');
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('对话：近期工作进 system，召回前就在 prepared 里', async () => {
+    registerRecent(() => ['在做 dune-mods 的页面文案']);
+    const ws = tempWorkspace({ memory: memoryConf, chatImageEnabled: false, chatAnimationEnabled: false });
+    const captured: Record<string, unknown>[] = [];
+    try {
+      const r = await createMemory('在的', ws, undefined, undefined, captured).chatWithPet('main', '在吗');
+      assert.equal(r.ok, true);
+      assert.ok(String(captured[0]?.system).includes('- 在做 dune-mods 的页面文案'));
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('梦话不带近期工作，也不去问记忆实现', async () => {
+    const counter = registerRecent(() => ['不该出现']);
+    const ws = tempWorkspace({ memory: memoryConf });
+    const captured: Record<string, unknown>[] = [];
+    try {
+      await createMemory('呼噜', ws, undefined, undefined, captured).publishSleepTalk('main');
+      assert.equal(captured.length, 1);
+      assert.ok(!String(captured[0]?.system).includes(SECTION));
+      assert.equal(counter.calls, 0);
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('选的不是这个实现 / 实现没有 recentWork → 没有近期工作段，也不问别的实现', async () => {
+    const counter = registerRecent(() => ['不该出现']);
+    registerChatMemoryProvider({ id: 'plain', name: 'Plain', recall: (req) => req.prepared });
+    for (const overlay of [{}, { memory: { ...memoryConf, provider: 'plain' } }]) {
+      const ws = tempWorkspace(overlay);
+      const captured: Record<string, unknown>[] = [];
+      try {
+        await createMemory('随口一句', ws, undefined, undefined, captured).publishWhisper('main');
+        assert.ok(!String(captured[0]?.system).includes(SECTION));
+      } finally {
+        rmSync(ws.dir, { recursive: true, force: true });
+      }
+    }
+    assert.equal(counter.calls, 0);
+  });
+
+  test('空数组 / 抛错 / 形状不对 → 都按没有处理，生成照常成功', async () => {
+    const cases: Array<() => unknown> = [
+      () => [],
+      () => {
+        throw new Error('服务不可用');
+      },
+      () => Promise.reject(new Error('服务不可用')),
+      () => 'not an array',
+      () => [42, '', '   ', null],
+    ];
+    for (const recentWork of cases) {
+      resetChatMemoryProviders();
+      registerRecent(recentWork);
+      const ws = tempWorkspace({ memory: memoryConf });
+      const captured: Record<string, unknown>[] = [];
+      try {
+        const r = await createMemory('随口一句', ws, undefined, undefined, captured).publishWhisper('main');
+        assert.equal(r.ok, true, '近期工作失败不能连累生成');
+        assert.ok(!String(captured[0]?.system).includes(SECTION), String(captured[0]?.system));
+      } finally {
+        rmSync(ws.dir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  test('核心自己封顶：最多 12 条、每条 200 字符，只留非空字符串', async () => {
+    const lines = ['', ...Array.from({ length: 20 }, (_, i) => (i === 0 ? '长'.repeat(500) : '事 ' + i)), 7];
+    registerRecent(() => lines);
+    const ws = tempWorkspace({ memory: memoryConf });
+    const captured: Record<string, unknown>[] = [];
+    try {
+      await createMemory('随口一句', ws, undefined, undefined, captured).publishWhisper('main');
+      const items = String(captured[0]?.system)
+        .split('\n')
+        .filter((line) => line.startsWith('- '));
+      assert.equal(items.length, 12);
+      assert.equal(items[0], '- ' + '长'.repeat(200));
+      assert.equal(items[1], '- 事 1');
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('实现卡住：4 秒预算到点就放弃，回复照常', async () => {
+    registerRecent(() => new Promise<never>(() => {}));
+    const release = holdEventLoop();
+    const ws = tempWorkspace({ memory: memoryConf, chatImageEnabled: false, chatAnimationEnabled: false });
+    const captured: Record<string, unknown>[] = [];
+    try {
+      const started = Date.now();
+      const r = await createMemory('在的', ws, undefined, undefined, captured).chatWithPet('main', '在吗');
+      assert.equal(r.ok, true);
+      assert.ok(Date.now() - started < 8_000, '预算到点就该放行，不能被卡住的实现拖死');
+      assert.ok(!String(captured[0]?.system).includes(SECTION));
+    } finally {
+      release();
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('createChatMemory —— 并发', () => {
   test('两轮对话可以同时在生成：模型调用不在串行队列里', async () => {
     let inFlight = 0;
@@ -813,6 +973,150 @@ describe('createChatMemory —— 并发', () => {
       open();
       await Promise.all([first, second]);
       assert.equal(peak, 2, '两轮应当同时在生成（模型调用不在锁内）');
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('createChatMemory —— 闲聊（碎碎念的随机变体）', () => {
+  beforeEach(() => resetChatMemoryProviders());
+
+  const BANTER = '这次不配表情包';
+  /** 开着自动配图、池里有图：用来证明闲聊真的绕开了表情包。 */
+  function memeWorkspace(overlay: Record<string, unknown> = {}) {
+    const ws = tempWorkspace({ whisperImageEnabled: true, memes: { 可爱: '卖萌立绘', 生气: '鼓腮帮子' }, ...overlay });
+    mkdirSync(ws.memeDir, { recursive: true });
+    writeFileSync(join(ws.memeDir, '可爱.png'), '');
+    writeFileSync(join(ws.memeDir, '生气.png'), '');
+    return ws;
+  }
+
+  test('掷中闲聊：不配图（结果与气泡叶子都没有 image），指令换成闲聊那一条', async () => {
+    const ws = memeWorkspace();
+    const records: Array<{ petId: string; leaf: string; data: Record<string, unknown> }> = [];
+    const captured: Record<string, unknown>[] = [];
+    try {
+      const r = await createMemory(
+        '主人又熬夜',
+        ws,
+        ws.memeDir,
+        { records },
+        captured,
+        undefined,
+        () => 0,
+      ).publishWhisper('main');
+      assert.equal(r.ok, true);
+      assert.equal('image' in r, false, '闲聊不该带图');
+      assert.equal(records.length, 1);
+      assert.equal('image' in (records[0]?.data ?? {}), false, '写进叶子的也不该有 image');
+      assert.equal(records[0]?.data.text, '主人又熬夜');
+      assert.ok(userTextOf(captured[0]).startsWith(BANTER), userTextOf(captured[0]));
+      assert.ok(!userTextOf(captured[0]).includes('主人说过'), '没有聊天记录时不加引用段');
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('没掷中：照旧抽图，指令是配图那一条', async () => {
+    const ws = memeWorkspace();
+    const captured: Record<string, unknown>[] = [];
+    try {
+      const r = await createMemory('随口一句', ws, ws.memeDir, undefined, captured).publishWhisper('main');
+      assert.equal(r.ok === true && ['可爱', '生气'].includes(r.image ?? ''), true);
+      assert.ok(!userTextOf(captured[0]).includes(BANTER));
+      assert.ok(userTextOf(captured[0]).includes('这次会配一张表情包'));
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('掷骰阈值约 1/3：0.3 闲聊，0.34 不闲聊', async () => {
+    const ws = tempWorkspace();
+    const captured: Record<string, unknown>[] = [];
+    try {
+      await createMemory('一句', ws, undefined, undefined, captured, undefined, () => 0.3).publishWhisper('main');
+      await createMemory('一句', ws, undefined, undefined, captured, undefined, () => 0.34).publishWhisper('main');
+      assert.ok(userTextOf(captured[0]).startsWith(BANTER));
+      assert.ok(!userTextOf(captured[1]).includes(BANTER));
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('点名配图的一定用那张图：不参与掷骰', async () => {
+    const ws = memeWorkspace();
+    const captured: Record<string, unknown>[] = [];
+    try {
+      const r = await createMemory('一句', ws, ws.memeDir, undefined, captured, undefined, () => 0).publishWhisper(
+        'main',
+        '生气',
+      );
+      assert.equal(r.ok === true && r.image, '生气');
+      assert.ok(!userTextOf(captured[0]).includes(BANTER));
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('引用主人最近说过的话：只取他的话、最后 3 条、带时间标注、单条截断，不带她自己的回复', async () => {
+    const ws = tempWorkspace();
+    const captured: Record<string, unknown>[] = [];
+    try {
+      const memory = createMemory('REPLY-MARK', ws, undefined, undefined, captured, undefined, () => 0);
+      for (const text of ['第一句', '第二句', '第三句', '第四句' + '长'.repeat(300)]) {
+        assert.equal((await memory.chatWithPet('main', text)).ok, true);
+      }
+      captured.length = 0;
+      await memory.publishWhisper('main');
+      const instruction = userTextOf(captured[0]);
+      assert.ok(instruction.startsWith(BANTER), instruction);
+      assert.ok(instruction.includes('主人说过：'), instruction);
+      assert.ok(!instruction.includes('第一句'), '只留最后 3 条');
+      assert.ok(!instruction.includes('REPLY-MARK'), '她自己的回复不进素材');
+      const lines = instruction.split('\n').filter((line) => line.startsWith('- ['));
+      assert.equal(lines.length, 3, instruction);
+      assert.match(lines[0] ?? '', /^- \[[^\]]+\] 第二句$/);
+      const body = (lines[2] ?? '').replace(/^- \[[^\]]+\] /, '');
+      assert.equal(Array.from(body).length, 120, '单条截到 120 字符');
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('记忆轮数设为 0：不引用聊天，仍然闲聊', async () => {
+    const ws = tempWorkspace({ chatMemoryRounds: 0 });
+    const captured: Record<string, unknown>[] = [];
+    try {
+      const memory = createMemory('好', ws, undefined, undefined, captured, undefined, () => 0);
+      await memory.chatWithPet('main', '这句不该被翻出来');
+      captured.length = 0;
+      await memory.publishWhisper('main');
+      assert.ok(userTextOf(captured[0]).startsWith(BANTER));
+      assert.ok(!userTextOf(captured[0]).includes('这句不该被翻出来'));
+    } finally {
+      rmSync(ws.dir, { recursive: true, force: true });
+    }
+  });
+
+  test('闲聊也带近期工作（system 段），梦话不受影响', async () => {
+    registerChatMemoryProvider({
+      id: 'pc',
+      name: 'PC',
+      recall: (req) => req.prepared,
+      recentWork: () => ['修点击穿透'],
+    });
+    const ws = tempWorkspace({
+      memory: { provider: 'pc', powercontext: { endpoint: 'http://127.0.0.1:1', token: '', optimizeQuery: false } },
+    });
+    const captured: Record<string, unknown>[] = [];
+    try {
+      const memory = createMemory('一句', ws, undefined, undefined, captured, undefined, () => 0);
+      await memory.publishWhisper('main');
+      assert.ok(String(captured[0]?.system).includes('- 修点击穿透'));
+      assert.ok(userTextOf(captured[0]).startsWith(BANTER));
+      await memory.publishSleepTalk('main');
+      assert.ok(!userTextOf(captured[1]).includes(BANTER), '梦话不走闲聊');
     } finally {
       rmSync(ws.dir, { recursive: true, force: true });
     }

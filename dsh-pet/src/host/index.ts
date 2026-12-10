@@ -154,7 +154,7 @@ export function apply(ctx: any): void {
     return block && typeof block === 'object' ? (block as Record<string, unknown>) : {};
   };
   /** 读 `memory.powercontext` 里的一项；缺段或类型不对回默认。 */
-  const powerContextField = (key: 'endpoint' | 'token'): string => {
+  const powerContextField = (key: 'endpoint' | 'token' | 'recentScope'): string => {
     const conf = memoryBlock().powercontext;
     if (!conf || typeof conf !== 'object') return '';
     const value = (conf as Record<string, unknown>)[key];
@@ -166,6 +166,7 @@ export function apply(ctx: any): void {
   ensurePowerContextMemory({
     endpoint: () => powerContextField('endpoint'),
     token: () => powerContextField('token'),
+    recentScope: () => powerContextField('recentScope'),
     rewrite: async ({ userText, history }) => {
       const conf = memoryBlock().powercontext;
       const enabled = conf && typeof conf === 'object' && (conf as Record<string, unknown>).optimizeQuery === true;

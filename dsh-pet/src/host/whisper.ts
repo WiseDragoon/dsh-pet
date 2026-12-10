@@ -35,6 +35,21 @@ export function sleepTalkInstruction(): string {
 }
 
 /**
+ * 闲聊指令（当前语言）：不配图，让她凭人设从记得的事里挑一件，主动跟主人搭一句话。
+ *
+ * 与碎碎念同一个出口（generateWhisper 的 instruction），只是指令不同：近期工作已经在 system 里，
+ * 那一段只让她「偶尔」提，这里明说「这一次可以提」；聊天里主人说过的话由调用方挑好传进来，
+ * 带着时间标注，免得她把隔了几天的话当成刚说的。没有可引用的话时只剩人设与近期工作。
+ *
+ * @param said - 主人最近在聊天里说过的话（已带时间标注、已截断；空 = 没有可引用的）。
+ */
+export function banterInstruction(said: readonly string[]): string {
+  const base = speechText('whisper.banter');
+  if (said.length === 0) return base;
+  return base + speechText('whisper.banterChat', { items: said.map((line) => '- ' + line).join('\n') });
+}
+
+/**
  * 碎碎念指令（当前语言）：没有配图时是原样请求，带表情包时要求模型配合画面说一句。
  *
  * 明确「正文仍是一句话」：图是配图，不是让模型描述画面本身。

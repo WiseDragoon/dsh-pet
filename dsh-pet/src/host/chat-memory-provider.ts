@@ -102,6 +102,15 @@ export interface ChatMemoryProvider {
   /** 落盘后接收这一轮；核心不等待，抛错只记日志。 */
   capture?(turn: CaptureTurn): void | Promise<void>;
   /**
+   * 近期工作：用户最近一天左右在忙什么，每条一行，新的在前；没有或没启用时返回空数组。
+   *
+   * 碎碎念与对话都会取它，附在 system 提示词里；返回值不可信，核心只认字符串、截断条数与长度。
+   * 超时、抛错都按「没有」处理，不能拖住生成。
+   *
+   * @param signal - 核心在超时到点后 abort；可忽略，忽略只会白占上游连接。
+   */
+  recentWork?(signal: AbortSignal): Promise<readonly string[]> | readonly string[];
+  /**
    * 接管回复生成：给了就用它，没给就用内置生成。
    *
    * 返回形状不可信，核心会校验；校验不过、抛错或超时都按生成失败处理，不回落到内置。

@@ -5,6 +5,8 @@
  * 每步失败只放弃这一步：探测与检索失败整轮不介入，改写失败退回原句，任何情况都不阻塞对话。
  * 两层都要查：主题记忆是服务端把多轮对话沉淀成的摘要（「姐姐会缝扣子」这类关系事实只在这里），
  * 原子记忆是逐条偏好与事实（「红烧肉放两颗冰糖」这类细节只在这里），少查一层就会答不出其中一类。
+ * 近期工作：配置了来源 scope 的标题时，读该 scope 里最近一天新增的原子记忆，每条压成一行给 system 提示词。
+ * 服务端的列表不带时间过滤、也不按时间排序，所以拉全量活动记忆再与创建时间表按 id 对上，结果缓存几分钟。
  * 配置只经装配层注入的 getter 读，本模块不碰文件、不持有进程级状态（scope 缓存闭在实例里）。
  * @module dsh-pet/src/host/memory/powercontext
  */
@@ -42,6 +44,21 @@ const REWRITE_HISTORY_ROUNDS = 2;
 const RECALL_LIMIT = 3;
 /** 主题记忆检索条数：一条主题就是整段对话的摘要，比原子记忆长得多，两条已能占满半个证据块。 */
 const TOPIC_RECALL_LIMIT = 2;
+/** 文本检索的超时（ms）：不走向量化，本机全文匹配，比 hybrid 快得多。 */
+const TEXT_SEARCH_TIMEOUT_MS = 2_000;
+/** 近期工作的时间窗（ms）：「最近一天左右」。 */
+const RECENT_WINDOW_MS = 24 * 60 * 60 * 1_000;
+/** 近期工作最多给几条：再多只是把提示词塞满，她也不会逐条说。 */
+const RECENT_LIMIT = 12;
+/** 近期工作每条的字符上限：原子记忆正文常带路径与来源说明，一行够模型认出是哪件事。 */
+const RECENT_LINE_CHARS = 160;
+/** 近期工作结果的缓存时长（ms）：碎碎念与对话都会取，列表要翻全量，不能每次都翻。 */
+const RECENT_TTL_MS = 5 * 60_000;
+/** 列表接口单页条数（服务端上限 100）与最多翻几页：封顶避免记忆库巨大时一次取数拖死。 */
+const LIST_PAGE_SIZE = 100;
+const LIST_MAX_PAGES = 30;
+/** 列表单页的超时（ms）。 */
+const LIST_TIMEOUT_MS = 2_000;
 /** 查询串的字节上限：服务端收 8192，留一半余量给中文。 */
 const QUERY_BYTES = 4_096;
 /** 证据块的总字节上限：超了从尾部丢句子，越靠后的命中分越低。 */
@@ -65,6 +82,8 @@ export interface PowerContextDeps {
   readonly token: () => string;
   /** 把这句话连同最近两轮改写成检索查询；缺省或返回 undefined 时用原句。 */
   readonly rewrite?: (input: RewriteInput) => Promise<string | undefined>;
+  /** 「近期工作」来源 scope 的标题；缺省或空串 = 不取近期工作。 */
+  readonly recentScope?: () => string;
 }
 
 /** 检索命中里本模块真正用到的两个字段。 */
@@ -96,6 +115,25 @@ export function createPowerContextMemory(deps: PowerContextDeps): ChatMemoryProv
   const scopes = new Map<string, string>();
 
   /**
+   * 按标题精确找 scope，返回所有同名的 id；请求失败或响应形状不对返回 `undefined`（与「没有」区分开：
+   * 没有才该创建，失败时创建只会撞出重复）。
+   */
+  const scopesTitled = async (title: string): Promise<string[] | undefined> => {
+    const page = await callApi(deps, {
+      method: 'GET',
+      path: '/v1/scopes?query=' + encodeURIComponent(title) + '&query_field=title&limit=50',
+      timeoutMs: CRUD_TIMEOUT_MS,
+    });
+    const items = (page as { items?: unknown } | undefined)?.items;
+    if (!Array.isArray(items)) return undefined;
+    // 服务端的 query 是模糊匹配，可能连 "dsh-pet:pet-20" 一起返回，所以按标题精确比对
+    return items
+      .filter((item) => (item as { title?: unknown }).title === title)
+      .map((item) => (item as { scope_id?: unknown }).scope_id)
+      .filter((id): id is string => typeof id === 'string' && id !== '');
+  };
+
+  /**
    * 取某只宠物的 scope id：先按标题查，没有才创建。
    *
    * 不用「幂等 POST 兜底创建」：那条路对已存在的 scope 会返回 409，语义不明确；
@@ -108,17 +146,10 @@ export function createPowerContextMemory(deps: PowerContextDeps): ChatMemoryProv
     const cached = scopes.get(cacheKey);
     if (cached !== undefined) return cached;
     const title = scopeTitleOf(petId);
-    const page = await callApi(deps, {
-      method: 'GET',
-      path: '/v1/scopes?query=' + encodeURIComponent(title) + '&query_field=title&limit=50',
-      timeoutMs: CRUD_TIMEOUT_MS,
-    });
-    const items = (page as { items?: unknown } | undefined)?.items;
-    if (!Array.isArray(items)) return undefined;
-    // 服务端的 query 是模糊匹配，可能连 "dsh-pet:pet-20" 一起返回，所以按标题精确比对
-    const found = items.find((item) => (item as { title?: unknown }).title === title);
-    const known = (found as { scope_id?: unknown } | undefined)?.scope_id;
-    if (typeof known === 'string' && known !== '') {
+    const titled = await scopesTitled(title);
+    if (titled === undefined) return undefined;
+    const known = titled[0];
+    if (known !== undefined) {
       scopes.set(cacheKey, known);
       return known;
     }
@@ -180,12 +211,61 @@ export function createPowerContextMemory(deps: PowerContextDeps): ChatMemoryProv
     });
   };
 
+  /** 近期工作缓存：键里带地址与 scope 标题，换了服务器或来源就不会读到旧的。只缓存成功的结果。 */
+  const recentCache = new Map<string, { readonly at: number; readonly lines: readonly string[] }>();
+
+  /**
+   * 近期工作：来源 scope 里最近一天新增的原子记忆，新的在前，每条一行。
+   *
+   * 来源没配、scope 不存在（只查不建：来源是用户别处写入的，不是宠物自己的）或任何一步失败都返回空数组。
+   * 服务端既不按时间过滤也不按时间排序，所以并行拉全量活动记忆（正文）与全部原子记忆的创建时间，按 id 对上再筛。
+   */
+  const recentWork = async (): Promise<readonly string[]> => {
+    const title = (deps.recentScope?.() ?? '').trim();
+    const endpoint = deps.endpoint().trim();
+    if (title === '' || endpoint === '') return [];
+    const cacheKey = endpoint + '\u0000' + title;
+    const now = Date.now();
+    const cached = recentCache.get(cacheKey);
+    if (cached !== undefined && now - cached.at < RECENT_TTL_MS) return cached.lines;
+    const scopeId = (await scopesTitled(title))?.[0];
+    if (scopeId === undefined) return [];
+    const [heads, stamps] = await Promise.all([
+      listAll((cursor) =>
+        callApi(deps, {
+          method: 'POST',
+          path: '/v1/atomic-memory/list',
+          body: { scope_id: scopeId, states: ['active'], limit: LIST_PAGE_SIZE, ...(cursor ? { cursor } : {}) },
+          timeoutMs: LIST_TIMEOUT_MS,
+        }),
+      ),
+      listAll((cursor) =>
+        callApi(deps, {
+          method: 'GET',
+          path:
+            '/v1/scopes/' +
+            encodeURIComponent(scopeId) +
+            '/artifacts/atomic-memory?limit=' +
+            LIST_PAGE_SIZE +
+            (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
+          timeoutMs: LIST_TIMEOUT_MS,
+        }),
+      ),
+    ]);
+    // 任一份没取到就不猜：缺了正文或时间，筛出来的只会是残缺的一天
+    if (heads === undefined || stamps === undefined) return [];
+    const lines = recentLines(heads, stamps, now);
+    recentCache.set(cacheKey, { at: now, lines });
+    return lines;
+  };
+
   return {
     id: POWERCONTEXT_MEMORY_ID,
     name: 'PowerContext',
     timeoutMs: RECALL_TIMEOUT_MS,
     recall,
     capture,
+    recentWork,
   };
 }
 
@@ -249,18 +329,35 @@ async function callApi(deps: PowerContextDeps, call: ApiCall): Promise<unknown> 
   }
 }
 
-/** 检索原子记忆（逐条偏好与事实）；响应形状不对按失败处理。 */
+/**
+ * 检索原子记忆（逐条偏好与事实）；响应形状不对按失败处理。
+ *
+ * 先走 hybrid（语义 + 文本）；它依赖服务端的远程向量化，那一头没配好或挂了会整条报错，
+ * 这时退回纯文本检索——字面匹配也比整轮什么都召不回强。
+ */
 async function search(deps: PowerContextDeps, scopeId: string, query: string): Promise<MemoryHit[] | undefined> {
+  const hybrid = await searchAtoms(deps, scopeId, query, 'hybrid', SEARCH_TIMEOUT_MS);
+  return hybrid ?? searchAtoms(deps, scopeId, query, 'text', TEXT_SEARCH_TIMEOUT_MS);
+}
+
+/** 用指定检索模式查一次原子记忆；失败（含响应形状不对）返回 `undefined`。 */
+async function searchAtoms(
+  deps: PowerContextDeps,
+  scopeId: string,
+  query: string,
+  mode: 'hybrid' | 'text',
+  timeoutMs: number,
+): Promise<MemoryHit[] | undefined> {
   const result = await callApi(deps, {
     method: 'POST',
     path: '/v1/atomic-memory/search',
     body: {
       scope_id: scopeId,
       query,
-      mode: 'hybrid',
+      mode,
       limit: RECALL_LIMIT,
     },
-    timeoutMs: SEARCH_TIMEOUT_MS,
+    timeoutMs,
   });
   const hits = (result as { hits?: unknown } | undefined)?.hits;
   if (!Array.isArray(hits)) return undefined;
@@ -419,6 +516,64 @@ async function rewriteWithin(rewrite: PowerContextDeps['rewrite'], input: Rewrit
   if (typeof text !== 'string') return undefined;
   const normalized = text.replace(/\s+/g, ' ').trim();
   return normalized === '' ? undefined : normalized;
+}
+
+/**
+ * 翻完一个分页列表（响应形如 `{ items, next_cursor }`）。
+ *
+ * 任何一页失败整批作废返回 `undefined`；翻到页数上限就带着已取到的部分返回，不无限翻下去。
+ *
+ * @param fetchPage - 取某一页；`cursor` 缺省表示第一页。
+ */
+async function listAll(fetchPage: (cursor: string | undefined) => Promise<unknown>): Promise<unknown[] | undefined> {
+  const all: unknown[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < LIST_MAX_PAGES; page += 1) {
+    const body = (await fetchPage(cursor)) as { items?: unknown; next_cursor?: unknown } | undefined;
+    if (!Array.isArray(body?.items)) return undefined;
+    all.push(...body.items);
+    if (typeof body.next_cursor !== 'string' || body.next_cursor === '') return all;
+    cursor = body.next_cursor;
+  }
+  return all;
+}
+
+/**
+ * 把「活动记忆（id → 正文）」与「全部原子记忆的创建时间」对上，挑出时间窗内的，新的在前。
+ *
+ * 创建时间表里还有已合并、已撤销的记忆，只有仍活动的才有正文，所以以正文为准。
+ *
+ * @param heads - 活动记忆列表项（`{ artifact: { artifact_id }, text }`）。
+ * @param stamps - 原子记忆 Artifact 列表项（`{ artifact_id, created_at }`）。
+ * @param now - 当前时刻（ms）。
+ * @returns 至多 {@link RECENT_LIMIT} 行，每行折叠空白并截到 {@link RECENT_LINE_CHARS} 个字符。
+ */
+function recentLines(heads: readonly unknown[], stamps: readonly unknown[], now: number): string[] {
+  const texts = new Map<string, string>();
+  for (const head of heads) {
+    const record = head as { artifact?: { artifact_id?: unknown }; text?: unknown } | undefined;
+    const id = record?.artifact?.artifact_id;
+    const text = textField(record?.text).replace(/\s+/g, ' ');
+    if (typeof id === 'string' && text !== '') texts.set(id, text);
+  }
+  const recent: { at: number; text: string }[] = [];
+  for (const stamp of stamps) {
+    const record = stamp as { artifact_id?: unknown; created_at?: unknown } | undefined;
+    const text = typeof record?.artifact_id === 'string' ? texts.get(record.artifact_id) : undefined;
+    const at = typeof record?.created_at === 'string' ? Date.parse(record.created_at) : Number.NaN;
+    if (text === undefined || !Number.isFinite(at) || now - at > RECENT_WINDOW_MS) continue;
+    recent.push({ at, text });
+  }
+  return recent
+    .sort((a, b) => b.at - a.at)
+    .slice(0, RECENT_LIMIT)
+    .map(({ text }) => clipChars(text, RECENT_LINE_CHARS));
+}
+
+/** 按字符（Unicode 码点）截断，超长时以省略号收尾。 */
+function clipChars(text: string, limit: number): string {
+  const chars = Array.from(text);
+  return chars.length <= limit ? text : chars.slice(0, limit - 1).join('') + '…';
 }
 
 /** 按 UTF-8 字节截断；不会把多字节字符切半个。 */

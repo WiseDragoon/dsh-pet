@@ -32,7 +32,7 @@ interface FakeNode {
 
 interface MemoryDraft {
   provider: string;
-  powercontext: { endpoint: string; token: string; optimizeQuery: boolean };
+  powercontext: { endpoint: string; token: string; optimizeQuery: boolean; recentScope: string };
 }
 
 interface Probe {
@@ -146,17 +146,37 @@ describe('独立模式长期记忆', () => {
 
     page.state.globals.memory = {
       provider: POWERCONTEXT_MEMORY_ID,
-      powercontext: { endpoint: '', token: '', optimizeQuery: false },
+      powercontext: { endpoint: '', token: '', optimizeQuery: false, recentScope: '' },
     };
     assert.equal('memory' in page.petsBody(), false, '空地址不该进保存体');
 
     page.state.globals.memory = {
       provider: POWERCONTEXT_MEMORY_ID,
-      powercontext: { endpoint: 'http://127.0.0.1:8000', token: '', optimizeQuery: true },
+      powercontext: { endpoint: 'http://127.0.0.1:8000', token: '', optimizeQuery: true, recentScope: '' },
     };
     const sent = page.petsBody().memory as MemoryDraft;
     assert.equal(sent.provider, POWERCONTEXT_MEMORY_ID);
     assert.equal(sent.powercontext.optimizeQuery, true);
+  });
+
+  test('近期工作来源：读进草稿、随保存体提交；输入框改值写回草稿', () => {
+    const page = probe();
+    page.initDrafts({
+      main: {
+        pets: [],
+        memory: {
+          provider: POWERCONTEXT_MEMORY_ID,
+          powercontext: { endpoint: 'http://127.0.0.1:8000', token: '', optimizeQuery: false, recentScope: 'personal' },
+        },
+      },
+    });
+    assert.equal(page.state.globals.memory.powercontext.recentScope, 'personal');
+    const input = walk(page.memoryCard()).find((item) => item.attrs.id === 'g-pc-recent');
+    assert.equal(input?.value, 'personal', '输入框要带出已配的值');
+    assert.equal((page.petsBody().memory as MemoryDraft).powercontext.recentScope, 'personal');
+
+    page.initDrafts({ main: { pets: [] } });
+    assert.equal(page.state.globals.memory.powercontext.recentScope, '', '成品里没有 = 关闭');
   });
 
   test('未选中该实现 → 地址、令牌与开关整块隐藏', () => {

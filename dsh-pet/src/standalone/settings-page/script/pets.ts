@@ -39,6 +39,7 @@ function pickMemory(raw) {
       endpoint: typeof conf.endpoint === 'string' ? conf.endpoint : '',
       token: typeof conf.token === 'string' ? conf.token : '',
       optimizeQuery: conf.optimizeQuery === true,
+      recentScope: typeof conf.recentScope === 'string' ? conf.recentScope : '',
     },
   };
 }

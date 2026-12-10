@@ -201,6 +201,9 @@ export const fr: Record<Key, string> = {
   powercontextTokenLabel: 'Jeton d’accès',
   powercontextTokenHint:
     'Laissez vide si le serveur n’a pas d’authentification. Le jeton reste dans la configuration locale et n’apparaît jamais dans les journaux.',
+  recentScopeLabel: 'Scope du travail récent',
+  recentScopeHint:
+    "Titre d'un scope PowerContext (les souvenirs de prompts de Claude Code sont dans personal). Une fois renseigné, elle reçoit les souvenirs de ce scope du dernier jour et sait sur quoi vous avez travaillé ; vide = désactivé. Ces souvenirs contiennent des noms de projets et des chemins et partent dans le prompt envoyé au modèle de chat ; le texte d'un murmure s'affiche aussi à l'écran et est lu par une voix en ligne.",
   optimizeQuery: 'Optimisation des requêtes',
   optimizeQueryHint:
     'Activé, un modèle réécrit votre phrase en requête de recherche et joint les deux derniers tours pour résoudre les références. Désactivé par défaut : les références visent en général ce qui vient d’être dit, déjà présent dans l’historique.',

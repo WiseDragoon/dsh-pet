@@ -199,6 +199,9 @@ export const pt: Record<Key, string> = {
   powercontextTokenLabel: 'Token de acesso',
   powercontextTokenHint:
     'Deixe vazio quando o servidor roda sem autenticação. O token fica só na configuração local e nunca vai para os logs.',
+  recentScopeLabel: 'Scope do trabalho recente',
+  recentScopeHint:
+    'Título de um scope do PowerContext (as memórias de prompts do Claude Code ficam em personal). Se preenchido, ela recebe as memórias desse scope do último dia e sabe no que você esteve trabalhando; vazio = desligado. Essas memórias contêm nomes de projetos e caminhos e vão no prompt enviado ao modelo de chat; o texto de um sussurro também aparece na tela e é lido por uma voz online.',
   optimizeQuery: 'Otimização de consulta',
   optimizeQueryHint:
     'Ativado, um modelo reescreve sua frase como consulta de busca e anexa os dois últimos turnos para resolver referências. Desativado por padrão: referências costumam apontar para o que acabou de ser dito, e esses turnos já estão no histórico.',

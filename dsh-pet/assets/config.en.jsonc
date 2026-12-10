@@ -57,10 +57,13 @@
   //   token          Bearer token, leave empty when the server has no auth; it stays in the config and local memory only and is never logged
   //   optimizeQuery  whether the model rewrites the user's message into a search query (using the last two rounds to resolve references).
   //                  Off by default: references usually point at things just said, and those rounds are already in the chat history, so there's no need to spend an extra model call every round.
+  //   recentScope    Where "recent work" comes from: the title of a PowerContext scope (Claude Code's prompt memories land in `personal`).
+  //                  When set, whispers and chat carry that scope's memories from the last day, so she remembers what you've been busy with; empty = off (the default).
+  //                  Those memories contain project names and paths: they go into the prompt sent to the chat model, and a whisper's text is shown on screen and read aloud by an online voice, so it is off by default.
   // Replaced as a whole: provider and powercontext must both exist and be well-formed, otherwise the whole block uses the defaults with a warning.
   "memory": {
     "provider": "native",
-    "powercontext": { "endpoint": "http://127.0.0.1:8000", "token": "", "optimizeQuery": false }
+    "powercontext": { "endpoint": "http://127.0.0.1:8000", "token": "", "optimizeQuery": false, "recentScope": "" }
   },
   // ===================== Whisper model (global default: set in the user layer it applies to all pets; a kind file pet/<name>-config.json can override it at its top level) =====================
   // Which provider + model generates whispers. provider and model **both empty = follow the current chat's model** (the default, same as before);
@@ -74,6 +77,8 @@
   // ===================== Memes: whisper meme switch (global default shared by all pets; a kind file can override it at its top level) =====================
   // When on, every whisper draws 1 random image from the memes pool and shows it together with the line (a meme in the bubble).
   // A whisper is just an offhand line with no context to choose by, so the pick is random (unlike chat, where the AI picks the image).
+  // Roughly a third of whispers instead become meme-free banter: she strikes up a line from her personality and what she
+  // remembers (recent work, what you said lately). This switch does not affect that, and the share is currently fixed.
   // Required boolean; missing is a config error. Takes effect after a refresh or restart.
   "whisperImageEnabled": true,
   // ===================== Memes: chat meme switch (global default shared by all pets; a kind file can override it at its top level) =====================

@@ -14,6 +14,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 
+import type { MemoryConfig } from '../shared/memory.ts';
+
 import {
   migrateUserConfig,
   readAllConfig,
@@ -549,7 +551,7 @@ describe('readAllConfig —— 天气城市覆盖（只读 main）', () => {
 describe('saveUserConfig —— 长期记忆（memory 整段）', () => {
   const MEMORY = {
     provider: 'powercontext',
-    powercontext: { endpoint: 'http://127.0.0.1:8000', token: 'tk', optimizeQuery: true },
+    powercontext: { endpoint: 'http://127.0.0.1:8000', token: 'tk', optimizeQuery: true, recentScope: '' },
   };
 
   test('非法值整包拒绝：缺 provider、缺 powercontext、地址非 http(s)、开关非布尔都不收', () => {
@@ -585,6 +587,30 @@ describe('saveUserConfig —— 长期记忆（memory 整段）', () => {
       undefined,
     ) as Record<string, unknown>;
     assert.deepEqual(out.memory, MEMORY);
+  });
+
+  test('近期工作来源 recentScope：缺省合法（旧配置没有它），写了必须是字符串，trim 后落盘', () => {
+    const legacy = {
+      provider: 'powercontext',
+      powercontext: { endpoint: 'http://127.0.0.1:8000', token: '', optimizeQuery: false },
+    };
+    const saved = saveUserConfig({ pets: PETS, memory: legacy }, undefined) as unknown as {
+      memory: MemoryConfig;
+    } | null;
+    assert.equal(saved?.memory.powercontext.recentScope, '', '旧请求体没带它：落盘成空串（= 关闭），不拒绝');
+    const withScope = saveUserConfig(
+      { pets: PETS, memory: { ...MEMORY, powercontext: { ...MEMORY.powercontext, recentScope: ' personal ' } } },
+      undefined,
+    ) as unknown as { memory: MemoryConfig };
+    assert.equal(withScope.memory.powercontext.recentScope, 'personal');
+    assert.equal(
+      saveUserConfig(
+        { pets: PETS, memory: { ...MEMORY, powercontext: { ...MEMORY.powercontext, recentScope: 1 } } },
+        undefined,
+      ),
+      null,
+      '非字符串整包拒绝',
+    );
   });
 
   test('请求体没带 → 透传磁盘旧值（不得把已配的记忆段抹掉）', () => {

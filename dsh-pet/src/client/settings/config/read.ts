@@ -94,6 +94,7 @@ const readMemory = (value: unknown): MemoryConfig | undefined => {
       endpoint: conf.endpoint,
       token: conf.token,
       optimizeQuery: conf.optimizeQuery === true,
+      recentScope: typeof conf.recentScope === 'string' ? conf.recentScope : '',
     },
   };
 };

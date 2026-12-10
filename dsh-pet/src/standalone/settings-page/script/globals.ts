@@ -191,6 +191,9 @@ function memoryCard() {
     textField('g-pc-token', ${jsText('powercontextTokenLabel')}, g.memory.powercontext.token, (value) => {
       g.memory.powercontext = Object.assign({}, g.memory.powercontext, { token: value });
     }, { secret: true, hint: ${jsText('powercontextTokenHint')} }),
+    textField('g-pc-recent', ${jsText('recentScopeLabel')}, g.memory.powercontext.recentScope, (value) => {
+      g.memory.powercontext = Object.assign({}, g.memory.powercontext, { recentScope: value });
+    }, { hint: ${jsText('recentScopeHint')} }),
   ]);
   const optimize = make('div', { hidden: !isPowerContext }, [
     toggleRow('g-pc-optimize', ${jsText('optimizeQuery')}, ${jsText('globals.optimizeHint')}, g.memory.powercontext.optimizeQuery, (value) => {

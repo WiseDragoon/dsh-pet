@@ -162,7 +162,9 @@ export function memoryValid(value: unknown): boolean {
   if (!conf || typeof conf !== 'object' || Array.isArray(conf)) return false;
   const pc = conf as Record<string, unknown>;
   if (typeof pc.endpoint !== 'string' || !/^https?:\/\/\S+$/i.test(pc.endpoint.trim())) return false;
-  return typeof pc.token === 'string' && typeof pc.optimizeQuery === 'boolean';
+  if (typeof pc.token !== 'string' || typeof pc.optimizeQuery !== 'boolean') return false;
+  // recentScope 后加：缺省合法（旧配置没有它），写了就必须是字符串
+  return pc.recentScope === undefined || typeof pc.recentScope === 'string';
 }
 
 /** whisperModel / chatModel 段校验：{ provider, model } 两个字符串，

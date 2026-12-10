@@ -187,6 +187,9 @@ export const zh = {
   powercontextEndpointHint: '本机 PowerContext 服务的根地址，例如 http://127.0.0.1:8000。',
   powercontextTokenLabel: '访问令牌',
   powercontextTokenHint: '服务端没开认证时留空。令牌只存在本机配置里，不进日志。',
+  recentScopeLabel: '近期工作来源 scope',
+  recentScopeHint:
+    '填 PowerContext 里某个 scope 的标题（Claude Code 的提示词记忆在 personal）后，她会附上该 scope 最近一天的记忆，记得你这一天在忙什么；留空 = 关闭。这些记忆含项目名与路径，会随提示词送进对话模型，碎碎念文本还会显示在屏幕上、交给在线语音朗读。',
   optimizeQuery: '查询优化',
   optimizeQueryHint:
     '开启后用模型把这句话改写成检索查询，并带上最近两轮还原指代。默认关闭：指代通常指向刚说过的话，那些轮次本来就在对话历史里，不必为此每轮多花一次模型调用。',

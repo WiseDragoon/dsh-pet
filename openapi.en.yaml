@@ -495,6 +495,9 @@ paths:
           `console.warn`, and this endpoint returns `{ ok: false, reason: 'generate-error' }`.
         - If the pet's entry has `whisperImageEnabled` on and its meme pool is not empty,
           a random meme is drawn and written into the leaf's `image` field together with the text.
+        - Without `?image=`, roughly a third of calls become **banter** instead: no meme (neither the response nor the
+          leaf has `image`), and she strikes up a line from her personality and what she remembers (recent work, what
+          Master said in chat lately). It is not affected by `whisperImageEnabled`, and the share is fixed.
         - With `?image=`, it **uses only that one meme** instead: not gated by `whisperImageEnabled` (picking a meme
           manually is an explicit intent); a name not in the pool returns `unknown-image`, and it **never silently
           switches to another meme**.
@@ -511,7 +514,8 @@ paths:
             Name of the meme to use this time (= a key of `memes` in the entry the pet belongs to, without the
             extension). If given, only this meme is used; a name not in the pool (misspelled, or the image file has
             been deleted) returns `unknown-image`.
-            Omitted = draw a random one according to `whisperImageEnabled`, or plain text.
+            Omitted = draw a random one according to `whisperImageEnabled`, or plain text; roughly a third of calls
+            become meme-free banter instead.
           schema:
             type: string
       responses:
