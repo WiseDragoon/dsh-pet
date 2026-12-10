@@ -31,6 +31,8 @@ const {
   spriteHitRect,
   pointerZone,
   decideWindowIgnore,
+  interactiveRects,
+  deviceRects,
   leavesBody,
 } = require(helper + 'pointer-target.js');
 
@@ -251,6 +253,75 @@ describe('菜单/聊天框只占控件矩形，不吞掉其它应用点击', () 
     const cascade = { dragging: false, rects: [...input.rects, { x: 180, y: 10, width: 150, height: 300 }] };
     assert.equal(decideWindowIgnore(bounds, { x: 1190, y: 520 }, true, true, 0, cascade), false);
     assert.equal(decideWindowIgnore(bounds, { x: 1170, y: 520 }, false, true, 0, cascade), true);
+  });
+});
+
+describe('interactiveRects —— Linux 的输入区，与 decideWindowIgnore 同一套规则（光标位置在 Wayland 下取不到）', () => {
+  const size = { width: bounds.width, height: bounds.height };
+  const margins = { l: 231, t: 231, r: 231 };
+  const controls = { dragging: false, rects: [{ x: 10, y: 10, width: 150, height: 200 }] };
+  /** 窗口里每隔 17 DIP 取一点（带 0.5 偏移，避开边界上的开闭区间差异），逐点比对两种写法 */
+  const agrees = (busy: boolean, input?: { dragging: boolean; rects: object[] }) => {
+    const rects = interactiveRects(size, margins, busy, input);
+    for (let y = 0.5; y < size.height; y += 17) {
+      for (let x = 0.5; x < size.width; x += 17) {
+        const inRegion = rects.some(
+          (r: { x: number; y: number; width: number; height: number }) =>
+            x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height,
+        );
+        // 空闲态的余量区在判定函数里是「保持当前状态」，区域写法没有迟滞：取其停留超时后的终态（穿透）
+        const ignore = decideWindowIgnore(
+          bounds,
+          { x: bounds.x + x, y: bounds.y + y },
+          true,
+          busy,
+          OFF_BODY_RELEASE_MS,
+          input,
+          margins,
+        );
+        assert.equal(inRegion, !ignore, `点 (${x}, ${y}) busy=${busy}`);
+      }
+    }
+  };
+
+  test('空闲：只有宠物身体收鼠标', () => {
+    assert.equal(interactiveRects(size, margins, false, undefined).length, 1);
+    agrees(false);
+  });
+  test('菜单开着：控件矩形 + 宠物身体', () => {
+    assert.equal(interactiveRects(size, margins, true, controls).length, 2);
+    agrees(true, controls);
+  });
+  test('拖拽、或旧渲染端没上报控件矩形：整窗', () => {
+    assert.deepEqual(interactiveRects(size, margins, true, { ...controls, dragging: true }), [{ x: 0, y: 0, ...size }]);
+    assert.deepEqual(interactiveRects(size, margins, true, undefined), [{ x: 0, y: 0, ...size }]);
+  });
+  test('身体区落在窗口内，且就是 spriteHitRect 的窗口相对形式', () => {
+    const [body] = interactiveRects(size, margins, false, undefined);
+    const r = spriteHitRect({ x: 0, y: 0, ...size }, margins);
+    assert.deepEqual([body.x, body.y, body.x + body.width, body.y + body.height], [r.left, r.top, r.right, r.bottom]);
+    assert.ok(body.x > 0 && body.y > 0 && body.x + body.width < size.width && body.y + body.height < size.height);
+  });
+});
+
+describe('deviceRects —— DIP 到 X11 设备像素', () => {
+  test('缩放 1：整数矩形原样通过', () => {
+    assert.deepEqual(deviceRects([{ x: 10, y: 20, width: 30, height: 40 }], 1), [
+      { x: 10, y: 20, width: 30, height: 40 },
+    ]);
+  });
+  test('缩放 1.5：向外取整，宁多勿漏', () => {
+    // 左缘 10.5→15.75 向下取 15，右缘 (10.5+20.25)×1.5 = 46.125 向上取 47
+    assert.deepEqual(deviceRects([{ x: 10.5, y: 0, width: 20.25, height: 10 }], 1.5), [
+      { x: 15, y: 0, width: 32, height: 15 },
+    ]);
+  });
+  test('空矩形丢掉，越界裁进 X 的坐标范围', () => {
+    assert.deepEqual(deviceRects([{ x: 5, y: 5, width: 0, height: 10 }], 1), []);
+    const [r] = deviceRects([{ x: -50, y: -50, width: 100, height: 100 }], 1);
+    assert.deepEqual(r, { x: 0, y: 0, width: 50, height: 50 });
+    const [huge] = deviceRects([{ x: 0, y: 0, width: 1e9, height: 10 }], 1);
+    assert.equal(huge.width, 32767);
   });
 });
 

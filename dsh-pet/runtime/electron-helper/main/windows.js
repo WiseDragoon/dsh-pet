@@ -7,7 +7,7 @@
  * @module dsh-pet/runtime/electron-helper/main/windows
  */
 const path = require('node:path');
-const { pointerZone, decideWindowIgnore, leavesBody } = require('../pointer-target.js');
+const { pointerZone, decideWindowIgnore, interactiveRects, deviceRects, leavesBody } = require('../pointer-target.js');
 const { TOPMOST_WATCHDOG_ENABLED, TOPMOST_WATCHDOG_TICK_MS } = require('../topmost-watchdog.js');
 const { TASKBAR_WATCHDOG_TICK_MS, shouldRunTaskbarWatchdog } = require('../taskbar-watchdog.js');
 
@@ -29,6 +29,7 @@ const POINTER_POLL_MS = 60;
  * @param deps.topmostLevel - 平台对应的置顶层级。
  * @param deps.taskbarWatchdogEnabled - 任务栏看门狗总开关（main.js 按 DSH_PET_TASKBAR_WATCHDOG 传入）。
  * @param deps.lang - 可选：当前界面语言的取值函数（'zh' | 'en'），建窗时现读并透传给渲染端；缺省按中文。
+ * @param deps.inputShape - 可选：Linux 的 X11 输入区设置器（x11-shape.js）；其它平台不传。
  */
 function createWindows({
   BrowserWindow,
@@ -43,6 +44,7 @@ function createWindows({
   topmostLevel,
   taskbarWatchdogEnabled,
   lang,
+  inputShape = null,
 }) {
   /** 窗口表：petId -> BrowserWindow */
   const windows = new Map();
@@ -62,6 +64,12 @@ function createWindows({
   const lastPointerZone = new Map();
   /** 宠物间碰撞 broker 状态：petId -> { x, y, vx, vy, size, bottomPad } */
   const petStates = new Map();
+  /** Linux：win.id -> 已交给 X 的输入区（序列化）。去重基准：渲染端每帧上报位置，区域不变就不再发请求 */
+  const shapeKeys = new Map();
+  /** 输入区设置失败过（连不上 X / X 拒绝）：此后退回整窗翻转 + 光标轮询的老通道 */
+  let shapeFailed = false;
+  /** 谁在决定窗口收不收鼠标：有输入区设置器且没失败过时是输入区，否则是整窗穿透翻转 */
+  const shapeOwns = () => inputShape !== null && !shapeFailed;
   /** 冒烟期间暂停兜底泵：它按真实光标翻转，会干扰冒烟对渲染端通道的断言 */
   let pointerFallbackPaused = false;
 
@@ -95,10 +103,62 @@ function createWindows({
     petStateTimer.unref?.();
   }
 
-  /** 翻转整窗穿透的唯一出口：状态与镜像永远一起更新（穿透期间保留 forward）。 */
+  /**
+   * Linux：按当前状态重算窗口的输入区并交给 X（规则见 pointer-target 的 interactiveRects）。
+   * 区域是窗口相对的，窗口移动不改它，所以只在尺寸/余量/忙碌态/控件矩形变化时才会真发请求；
+   * Chromium 移动窗口时把输入区重置掉的情形，由 x11-shape 订阅 ShapeNotify 自行设回。
+   */
+  function syncInputShape(win) {
+    if (!shapeOwns() || win.isDestroyed()) return;
+    const bounds = win.getContentBounds();
+    if (bounds.width < 8 || bounds.height < 8) return; // 尺寸还没落定（首帧上报前）
+    const rects = deviceRects(
+      interactiveRects(bounds, winMargins.get(win.id), inputBusy.get(win.id) === true, inputRegions.get(win.id)),
+      dpi.deviceScale(),
+    );
+    const key = JSON.stringify(rects);
+    if (shapeKeys.get(win.id) === key) return;
+    // 句柄读不出来（不是 X11 窗口、缓冲区不足）等同于输入区行不通：退回老通道，而不是让建窗抛错。
+    let xid;
+    try {
+      xid = win.getNativeWindowHandle().readUInt32LE(0);
+    } catch (error) {
+      abandonInputShape(error);
+      return;
+    }
+    shapeKeys.set(win.id, key);
+    inputShape.apply(xid, rects).catch((error) => {
+      shapeKeys.delete(win.id);
+      if (!win.isDestroyed()) abandonInputShape(error);
+    });
+  }
+
+  /** 输入区行不通：记一笔，把每个窗口按镜像状态交还给 Electron 的整窗穿透，由光标轮询接着翻。 */
+  function abandonInputShape(error) {
+    if (shapeFailed) return;
+    shapeFailed = true;
+    inputShape.close(); // 不再把输入区设回去，否则会和下面 Electron 自己的整窗穿透打架
+    console.error(
+      '[dsh-pet-desktop-helper] input shape unavailable, falling back to pointer polling:',
+      String(error && error.message ? error.message : error),
+    );
+    for (const win of windows.values()) {
+      if (!win.isDestroyed()) setWindowIgnore(win, windowIgnore.get(win.id) !== false);
+    }
+  }
+
+  /**
+   * 翻转整窗穿透的唯一出口：状态与镜像永远一起更新（穿透期间保留 forward）。
+   * Linux 上窗口收不收鼠标由输入区决定，这里只记镜像、顺手重算输入区——Electron 的 setIgnoreMouseEvents
+   * 写的是同一块 X11 输入区，再调它会把设好的区域整个抹掉。
+   */
   function setWindowIgnore(win, ignore) {
-    win.setIgnoreMouseEvents(ignore, { forward: true });
     windowIgnore.set(win.id, ignore);
+    if (shapeOwns()) {
+      syncInputShape(win);
+      return;
+    }
+    win.setIgnoreMouseEvents(ignore, { forward: true });
   }
 
   /** 桌面几何：逐屏工作区、外接矩形、主屏下标；边界判定必须走 areas 的并集而不是 hull。 */
@@ -165,7 +225,8 @@ function createWindows({
   /** 穿透兜底泵：正规翻转链路只有 forward 鼠标钩子，它在 Windows 上可能静默失效。 */
   function startPointerFallback(win) {
     const pointerTimer = setInterval(() => {
-      if (pointerFallbackPaused || win.isDestroyed()) return;
+      // 输入区接管后不需要光标：Wayland 下 X 取到的光标位置本来也不可信
+      if (pointerFallbackPaused || win.isDestroyed() || shapeOwns()) return;
       const bounds = win.getBounds();
       if (bounds.width < 8 || bounds.height < 8) return; // 尺寸还没落定（首帧上报前）
       const ignoring = windowIgnore.get(win.id) !== false;
@@ -252,6 +313,7 @@ function createWindows({
     win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(scale));
     setWindowIgnore(win, true);
     win.on('show', () => keepOffTaskbar(win));
+    win.on('resize', () => syncInputShape(win)); // 内容区尺寸以 X 回报为准，set-bounds 当拍读到的可能是旧值
     win.once('ready-to-show', () => {
       keepOffTaskbar(win);
       win.showInactive();
@@ -273,6 +335,7 @@ function createWindows({
       lastRequestedBounds.delete(win.id);
       winMargins.delete(win.id);
       windowIgnore.delete(win.id);
+      shapeKeys.delete(win.id);
       inputBusy.delete(win.id);
       inputRegions.delete(win.id);
       offBodyMs.delete(win.id);
@@ -349,6 +412,7 @@ function createWindows({
     closeAll: closeAllPetWindows,
     geometry: deskGeometry,
     setWindowIgnore,
+    syncInputShape,
     updatePetState,
     broadcastPetStates,
     keepOffTaskbar,

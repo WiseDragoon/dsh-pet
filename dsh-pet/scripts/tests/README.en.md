@@ -6,7 +6,7 @@
 
 | Kind                          | Files                                                                                               | How to run             |
 | ----------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------- |
-| Plain Node, no browser needed | `flight-broadcast`, `packaged-dpi-probe-entry`, `range`, `user-data`, `x11-pointer`                 | `npm run test:scripts` |
+| Plain Node, no browser needed | `flight-broadcast`, `input-shape`, `packaged-dpi-probe-entry`, `range`, `user-data`, `x11-pointer`  | `npm run test:scripts` |
 | Needs Playwright              | `settings` (real React + Chromium), `desktop-macos` (Playwright Electron, only meaningful on macOS) | `npm run test:ui`      |
 
 `test:ui` runs the whole directory and **fails** instead of skipping when no browser is installed, so for everyday code changes prefer `test:scripts`. When you add a new plain-Node test, also add it to the `test:scripts` file list in `package.json`.

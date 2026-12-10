@@ -100,6 +100,53 @@ function decideWindowIgnore(bounds, point, ignoring, busy, offBodyMs = 0, input,
 }
 
 /**
+ * 窗口里该接收鼠标的区域（窗口相对 DIP 矩形）：decideWindowIgnore 的「区域」写法，规则一致。
+ *
+ * 判定函数要真实光标位置，而 Linux 的 Wayland 会话里拿不到：Electron 不转发穿透窗的鼠标事件，X 服务器的
+ * QueryPointer 在光标位于 Wayland 原生窗口上方时又停在旧坐标。Linux 改为把窗口的 X11 输入区直接设成这些
+ * 矩形（x11-shape.js），窗口只在区域内收鼠标，区域外由合成器原生穿透，不再需要知道光标在哪。
+ *   空闲：宠物身体；
+ *   busy 且拖拽（或旧渲染端没上报控件矩形）：整窗——拖拽租约不能被位置打断；
+ *   busy：渲染端上报的控件矩形 + 宠物身体（菜单开着也点得到身体）。
+ *
+ * @param size - 窗口尺寸 `{ width, height }`（DIP）。
+ * @param margins - 渲染端上报的左/上/右偏移（DIP），见 spriteHitRect。
+ * @param busy - 渲染端是否正在使用本窗口的鼠标输入。
+ * @param input - 渲染端上报的控件矩形与拖拽标记。
+ * @returns 窗口相对的矩形 `{ x, y, width, height }` 列表。
+ */
+function interactiveRects(size, margins, busy, input) {
+  if (busy && (!input || input.dragging)) return [{ x: 0, y: 0, width: size.width, height: size.height }];
+  const r = spriteHitRect({ x: 0, y: 0, width: size.width, height: size.height }, margins);
+  const body = { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top };
+  return busy ? [body, ...input.rects] : [body];
+}
+
+/** X11 矩形坐标的上限：x/y 是 INT16，宽高是 CARD16；窗口远小于它，这里只防越界。 */
+const X_COORD_MAX = 32767;
+
+/**
+ * DIP 矩形 → X11 设备像素矩形：整数、向外取整（宁可多收几个像素也别漏掉按钮边缘）、裁进 X 的坐标范围，
+ * 丢掉空矩形。X11 的窗口坐标是设备像素，DIP 乘缩放倍数即得（光标换算的逆过程，见 main/dpi.js）。
+ *
+ * @param rects - 窗口相对的 DIP 矩形。
+ * @param scale - DIP → 设备像素的倍数。
+ * @returns 整数矩形列表。
+ */
+function deviceRects(rects, scale) {
+  const clamp = (v) => Math.max(0, Math.min(X_COORD_MAX, v));
+  const out = [];
+  for (const r of rects) {
+    const left = clamp(Math.floor(r.x * scale));
+    const top = clamp(Math.floor(r.y * scale));
+    const right = clamp(Math.ceil((r.x + r.width) * scale));
+    const bottom = clamp(Math.ceil((r.y + r.height) * scale));
+    if (right > left && bottom > top) out.push({ x: left, y: top, width: right - left, height: bottom - top });
+  }
+  return out;
+}
+
+/**
  * 这一拍是否「刚离开身体」：主进程据此通知渲染端收起悬浮提示。
  *
  * 提示只在渲染端的 mousemove 里收起，而宠物自己走开、或窗口被别的窗口接走时都没有 mousemove，
@@ -123,5 +170,7 @@ module.exports = {
   spriteHitRect,
   pointerZone,
   decideWindowIgnore,
+  interactiveRects,
+  deviceRects,
   leavesBody,
 };

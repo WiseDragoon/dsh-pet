@@ -25,6 +25,11 @@ const { shouldLinearize, resolveForcedScale, resolvePetScale } = require('../dpi
  * @param deps.forceDsf - DSH_PET_FORCE_DSF 原始值（未设置即 undefined）。
  */
 function createDpi({ app, screen, mainPath, linuxPointer, dpiProbe, dpiMark, forceDsf }) {
+  /** DIP → X11 设备像素的倍数：光标换算与输入区共用（DPI 线性化之后各屏同值，取主屏）。 */
+  function deviceScale() {
+    return screen.getPrimaryDisplay().scaleFactor || 1;
+  }
+
   /**
    * 当前光标位置（DIP）。
    * Linux：X11 QueryPointer 的实时值（物理像素 ÷ 缩放）；其余平台或查询尚未就绪：Electron 原生 API。
@@ -32,7 +37,7 @@ function createDpi({ app, screen, mainPath, linuxPointer, dpiProbe, dpiMark, for
   function currentPointer() {
     const raw = linuxPointer && linuxPointer.get();
     if (!raw) return screen.getCursorScreenPoint();
-    const scale = screen.getPrimaryDisplay().scaleFactor || 1;
+    const scale = deviceScale();
     return scale === 1 ? raw : { x: Math.round(raw.x / scale), y: Math.round(raw.y / scale) };
   }
 
@@ -204,6 +209,7 @@ function createDpi({ app, screen, mainPath, linuxPointer, dpiProbe, dpiMark, for
 
   return {
     currentPointer,
+    deviceScale,
     petScale,
     probePrimaryScale,
     probePrimaryScaleAsync,

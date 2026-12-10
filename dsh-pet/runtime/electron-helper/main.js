@@ -29,6 +29,8 @@ const fsPromises = require('node:fs/promises');
 // Linux 专用：X11 指针实时查询。穿透窗收不到鼠标事件，Chromium 的 screen.getCursorScreenPoint()
 // 在 X11 上会冻结在旧坐标，兜底轮询必须直接问 X server（见 x11-pointer.js）。
 const { createLinuxPointer } = require('./x11-pointer.js');
+// Linux 专用：把窗口的 X11 输入区设成「该收鼠标的矩形」，取代整窗穿透翻转（见 x11-shape.js）。
+const { createInputShape } = require('./x11-shape.js');
 // 置顶看门狗：WS_EX_TOPMOST 只是样式位，不等于窗口真的在置顶带（见 topmost-watchdog.js 头部）
 const {
   TOPMOST_WATCHDOG_TICK_MS,
@@ -55,6 +57,8 @@ const { dshHomeDir, resolveUserDataDir } = require('./main/user-data.js');
 
 /** Linux 指针提供者：仅在 Linux 创建；查询失败时 get() 返回 null（调用方回退 Electron 原生 API） */
 const linuxPointer = process.platform === 'linux' ? createLinuxPointer() : null;
+/** Linux 输入区设置器：连不上 X 时窗口退回光标轮询的老通道（见 main/windows.js 的 abandonInputShape） */
+const linuxInputShape = process.platform === 'linux' ? createInputShape() : null;
 
 // 允许无用户手势直接播放（余额动画等）
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -226,6 +230,7 @@ const petWindows = createWindows({
   topmostLevel,
   taskbarWatchdogEnabled: taskbarWatchdogEnabledFromEnv(process.env.DSH_PET_TASKBAR_WATCHDOG),
   lang: () => petLang,
+  inputShape: linuxInputShape,
 });
 /** 托盘：显示开关与退出入口。 */
 const tray = createTray({

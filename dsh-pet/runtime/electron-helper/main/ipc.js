@@ -51,6 +51,7 @@ function registerIpc({ ipcMain, petWindows, shell, openTarget, petRoute, onLang 
     if (Number.isFinite(ml) && Number.isFinite(mt) && Number.isFinite(bodyWidth)) {
       petWindows.state.winMargins.set(win.id, { l: ml, t: mt, r: rect.width - ml - bodyWidth });
     }
+    petWindows.syncInputShape(win);
     // 碰撞站场的位置必须用包围盒左上角（渲染端显式上报 boxX/boxY）：窗口坐标 = 包围盒 − margin，
     // 直接拿窗口坐标会让跨窗检测整体错位。
     const petId = [...petWindows.state.windows.keys()].find((id) => petWindows.state.windows.get(id) === win);
@@ -118,6 +119,7 @@ function registerIpc({ ipcMain, petWindows, shell, openTarget, petRoute, onLang 
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win || win.isDestroyed()) return;
     petWindows.state.inputBusy.set(win.id, !!busy);
+    petWindows.syncInputShape(win);
   });
 
   ipcMain.on('pet:input-regions', (event, input) => {
@@ -127,6 +129,7 @@ function registerIpc({ ipcMain, petWindows, shell, openTarget, petRoute, onLang 
       (r) => r && [r.x, r.y, r.width, r.height].every(Number.isFinite) && r.width > 0 && r.height > 0,
     );
     petWindows.state.inputRegions.set(win.id, { dragging: input.dragging === true, rects });
+    petWindows.syncInputShape(win);
   });
 
   // 文本输入框拿到 DOM 焦点不等于窗口拿到键盘焦点：窗口是 showInactive 显示的，从不主动请求焦点，
