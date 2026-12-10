@@ -66,6 +66,17 @@ dsh plugin --profile web add file:D:/path/to/dsh-pet/dsh-pet
 
 > 注：`npm run build`（即 `scripts/prepare.js`）才产出**完整可安装**的 lib——除 tsdown 构建外还构建桌面共享核心（`shared-core.js`）、生成类型声明并收敛发布 `files` 清单；裸 `tsdown` 构建会缺桌面运行时与类型。发布与打包（`npm publish` / `npm pack`）时由 `prepack` 自动调用它，克隆仓库后需手动跑一次。
 
+## 方式四：从 Git 地址安装（不用 clone）
+
+插件包在仓库的 `dsh-pet/` 子目录里，仓库根没有 `package.json`，直接填仓库地址会被 DSH 判为没有插件（declares no bundle）。在 DSH 的「插件 → 添加插件」里填地址时，末尾加上 `#path:/dsh-pet` 指向子目录：
+
+```text
+https://github.com/PC2005-cloud/dsh-pet#path:/dsh-pet
+```
+
+- 从 fork 安装就换成你自己的仓库地址，`#path:/dsh-pet` 不变。
+- `lib/` 构建产物不入库，安装时 pnpm 会在临时目录里装好开发依赖，再跑一遍包的 `prepack`（构建 + 类型检查 + lint + 各项校验）。DSH 会先请你批准这个构建脚本；批准后约一分钟，需要联网。
+
 ## 独立模式（无需 DSH）
 
 完全不装 DSH 也能用：宿主半边跑在伪 ctx 上，由一个本机服务接管路由（**路由表仍是插件那一份**），桌宠显示在独立窗口里。两种拿到它的方式——用 Release 里的绿色包，或从源码自己构建。

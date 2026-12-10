@@ -66,6 +66,17 @@ dsh plugin --profile web add file:D:/path/to/dsh-pet/dsh-pet
 
 > Note: only `npm run build` (i.e. `scripts/prepare.js`) produces a **complete, installable** lib — on top of the tsdown build, it also builds the shared desktop core (`shared-core.js`), generates type declarations and narrows down the published `files` list; a bare `tsdown` build lacks the desktop runtime and the types. When publishing or packing (`npm publish` / `npm pack`), `prepack` runs it automatically; after cloning the repo, you need to run it once by hand.
 
+## Option 4: Install from the Git URL (no clone needed)
+
+The plugin package lives in the repo's `dsh-pet/` subfolder and the repo root has no `package.json`, so entering the bare repo URL makes DSH report that it declares no bundle. In DSH's **Plugins → Add plugin**, add `#path:/dsh-pet` to the end of the URL so it points at the subfolder:
+
+```text
+https://github.com/PC2005-cloud/dsh-pet#path:/dsh-pet
+```
+
+- To install from a fork, use your own repo URL and keep `#path:/dsh-pet`.
+- The `lib/` build output isn't committed, so during install pnpm installs the dev dependencies in a temporary folder and runs the package's `prepack` (build + typecheck + lint + all checks). DSH first asks you to approve that build script; after approval it takes about a minute and needs network access.
+
 ## Standalone mode (no DSH needed)
 
 You can use the pet without installing DSH at all: the host half runs on a fake ctx, a local server takes over routing (**the route table is still the plugin's own**), and the pet shows up in a separate window. There are two ways to get it — the portable package from Releases, or building it yourself from source.
