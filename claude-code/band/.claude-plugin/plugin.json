@@ -1,0 +1,8 @@
+{
+  "name": "dsh-pet-band",
+  "version": "0.2.0",
+  "description": "The dsh-pet pet in a band above the prompt of the Claude Code desktop app, reacting to thinking, tool calls, approvals, success and errors.",
+  "license": "MIT",
+  "keywords": ["desktop-pet", "band", "dsh-pet"],
+  "types": "./types/index.d.ts"
+}

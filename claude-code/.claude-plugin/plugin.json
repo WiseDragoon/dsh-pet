@@ -1,0 +1,8 @@
+{
+  "name": "dsh-pet-claude-code",
+  "version": "0.2.0",
+  "description": "Makes the dsh-pet desktop pet (standalone mode) react to Claude Code: thinking, working, waiting for approval, success, error.",
+  "homepage": "https://github.com/WiseDragoon/dsh-pet/tree/claude-code/claude-code",
+  "license": "MIT",
+  "keywords": ["desktop-pet", "hooks", "dsh-pet"]
+}

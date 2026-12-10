@@ -1,0 +1,19 @@
+{
+  "fps": 8,
+  "width": 214,
+  "height": 224,
+  "frames": {
+    "idle": 80,
+    "thinking": 80,
+    "working": 80,
+    "result": 80,
+    "waiting": 80,
+    "success": 80,
+    "error": 39,
+    "poke-0": 80,
+    "poke-1": 80,
+    "poke-2": 80,
+    "poke-3": 80,
+    "poke-4": 80
+  }
+}

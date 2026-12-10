@@ -1,0 +1,18 @@
+{
+  "name": "dsh-pet",
+  "owner": {
+    "name": "dsh-pet"
+  },
+  "plugins": [
+    {
+      "name": "dsh-pet-claude-code",
+      "source": "./claude-code",
+      "description": "Drive the dsh-pet desktop pet from Claude Code hooks."
+    },
+    {
+      "name": "dsh-pet-band",
+      "source": "./claude-code/band",
+      "description": "Show the dsh-pet pet in a band above the prompt of the Claude Code desktop app."
+    }
+  ]
+}
